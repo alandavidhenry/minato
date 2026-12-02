@@ -62,6 +62,8 @@ export default function CompanyTemplatesPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [showCreateDialog, setShowCreateDialog] = useState(false)
   const [editingTemplate, setEditingTemplate] = useState<Template | null>(null)
+  // Id of a template created in this session and not yet saved (v1, no assignments)
+  const [newTemplateId, setNewTemplateId] = useState<string | null>(null)
   const [assigningTemplate, setAssigningTemplate] = useState<Template | null>(
     null
   )
@@ -127,15 +129,18 @@ export default function CompanyTemplatesPage() {
     }
   }
 
-  function handleTemplateCreated() {
+  function handleTemplateCreated(template: Template) {
     fetchData()
     setShowCreateDialog(false)
+    setEditingTemplate(template)
+    setNewTemplateId(template.id)
     toast({ title: 'Success', description: 'Template created successfully.' })
   }
 
   function handleTemplateSaved() {
     fetchData()
     setEditingTemplate(null)
+    setNewTemplateId(null)
     toast({ title: 'Success', description: 'Template saved.' })
   }
 
@@ -371,11 +376,17 @@ export default function CompanyTemplatesPage() {
       <EditTemplateDialog
         open={editingTemplate !== null}
         onOpenChange={(open) => {
-          if (!open) setEditingTemplate(null)
+          if (!open) {
+            setEditingTemplate(null)
+            setNewTemplateId(null)
+          }
         }}
         template={editingTemplate}
         onTemplateSaved={handleTemplateSaved}
         apiBasePath={API_BASE}
+        isNewTemplate={
+          editingTemplate !== null && editingTemplate.id === newTemplateId
+        }
       />
 
       <ReviewSettingsDialog

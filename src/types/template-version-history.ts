@@ -29,5 +29,7 @@ export interface TemplateVersionHistoryEntry {
   publishedAt: string
   publishedBy: string | null
   publishedByName: string | null
+  // true = snapshot from a plain Save (same version, no re-sign)
+  savedEdit: boolean
   isCurrent: boolean
 }

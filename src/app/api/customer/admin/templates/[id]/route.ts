@@ -116,7 +116,11 @@ export async function PATCH(
       }
     }
 
-    const success = await updateDocumentTemplate(id, updates)
+    const success = await updateDocumentTemplate(
+      id,
+      updates,
+      session?.user?.id ?? null
+    )
 
     if (!success) {
       return NextResponse.json({ error: 'Template not found' }, { status: 404 })

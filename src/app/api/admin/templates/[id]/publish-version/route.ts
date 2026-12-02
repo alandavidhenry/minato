@@ -1,20 +1,27 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 
-import { createAssignmentsForNewVersion } from '@/lib/assignments'
 import { authOptions } from '@/lib/auth'
+import { getDocumentTemplateById } from '@/lib/document-templates'
 import {
-  getDocumentTemplateById,
-  publishNewTemplateVersion
-} from '@/lib/document-templates'
-import { sendAssignmentNotification } from '@/lib/email'
-import {
-  getUserById,
-  getUsersByCompany,
-  resolveEmailRecipients
-} from '@/lib/user-database'
-import type { DocumentTemplateCategory } from '@/types/document-template'
+  areEligibleReviewers,
+  submitVersionChange
+} from '@/lib/template-approvals'
 import { ADMIN_ROLES } from '@/types/rbac'
+import type { TemplateVersionChangePayload } from '@/types/template-approval'
+
+// Content fields a version change may carry; anything else in the body is ignored.
+const VERSION_UPDATE_KEYS = [
+  'title',
+  'description',
+  'blobPath',
+  'category',
+  'formSchema',
+  'questions',
+  'sourceDocBlobPath',
+  'sourceDocOriginalBlobPath',
+  'sourceDocFileName'
+] as const
 
 async function getAdminSession() {
   const session = await getServerSession(authOptions)
@@ -23,6 +30,8 @@ async function getAdminSession() {
   return session
 }
 
+// Tenant-library versions are not published directly: the change is queued
+// for a reviewer's approval, and POST .../approve publishes it.
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -42,21 +51,23 @@ export async function POST(
     if (!existing) {
       return NextResponse.json({ error: 'Template not found' }, { status: 404 })
     }
-
-    const previousVersion = existing.version
+    if (existing.approvalStatus === 'pending-review') {
+      return NextResponse.json(
+        { error: 'This template already has a change awaiting review' },
+        { status: 409 }
+      )
+    }
 
     // Parse optional content updates (body may be empty)
-    let updates: Record<string, unknown> = {}
+    let body: Record<string, unknown> = {}
     try {
-      updates = await request.json()
+      body = await request.json()
     } catch {
       // no body is fine
     }
 
     const changeReason =
-      typeof updates.changeReason === 'string'
-        ? updates.changeReason.trim()
-        : ''
+      typeof body.changeReason === 'string' ? body.changeReason.trim() : ''
     if (!changeReason) {
       return NextResponse.json(
         { error: 'A reason for the change is required' },
@@ -64,72 +75,68 @@ export async function POST(
       )
     }
 
-    const template = await publishNewTemplateVersion(id, {
-      changeReason,
-      publishedBy: session.user.id,
-      title: updates.title as string | undefined,
-      description: updates.description as string | undefined,
-      blobPath: updates.blobPath as string | undefined,
-      category: updates.category as DocumentTemplateCategory | undefined,
-      ...('formSchema' in updates && {
-        formSchema: updates.formSchema as never
-      }),
-      ...('questions' in updates && { questions: updates.questions as never }),
-      sourceDocBlobPath: updates.sourceDocBlobPath as string | undefined,
-      sourceDocOriginalBlobPath: updates.sourceDocOriginalBlobPath as
-        string | undefined,
-      sourceDocFileName: updates.sourceDocFileName as string | undefined
+    const reviewerIds = body.reviewerIds
+    if (
+      !Array.isArray(reviewerIds) ||
+      reviewerIds.length === 0 ||
+      !reviewerIds.every((rid) => typeof rid === 'string')
+    ) {
+      return NextResponse.json(
+        { error: 'Select at least one reviewer for this change' },
+        { status: 400 }
+      )
+    }
+    if (!(await areEligibleReviewers(reviewerIds))) {
+      return NextResponse.json(
+        {
+          error:
+            'Selected reviewers are not eligible. Choose from the reviewers set in Settings.'
+        },
+        { status: 400 }
+      )
+    }
+
+    const updates: Record<string, unknown> = {}
+    for (const key of VERSION_UPDATE_KEYS) {
+      if (key in body) updates[key] = body[key]
+    }
+    const payload: TemplateVersionChangePayload = { changeReason, updates }
+
+    const outcome = await submitVersionChange({
+      templateId: id,
+      payload,
+      reviewerIds,
+      requestedById: session.user.id
     })
 
-    if (!template) {
+    if (outcome === 'not-found') {
+      return NextResponse.json({ error: 'Template not found' }, { status: 404 })
+    }
+    if (outcome === 'already-pending') {
       return NextResponse.json(
-        { error: 'Failed to publish new version' },
+        { error: 'This template already has a change awaiting review' },
+        { status: 409 }
+      )
+    }
+    if (outcome !== 'submitted') {
+      return NextResponse.json(
+        { error: 'Failed to submit new version for review' },
         { status: 500 }
       )
     }
 
-    const newVersion = template.version
-    const newAssignments = await createAssignmentsForNewVersion(id, newVersion)
-
-    // Fire-and-forget notifications for each new assignment
-    Promise.all(
-      newAssignments.map(async (assignment) => {
-        const roles = Array.isArray(assignment.targetJobRoles)
-          ? assignment.targetJobRoles
-          : null
-        const users = assignment.userId
-          ? await getUserById(assignment.userId).then((u) => (u ? [u] : []))
-          : await getUsersByCompany(assignment.customerCompanyId).then((list) =>
-              list.filter((u) => {
-                if (!roles || roles.length === 0) return true
-                if (!u.jobRole) return true
-                return roles.includes(u.jobRole)
-              })
-            )
-        if (users.length === 0) return
-        const recipients = await resolveEmailRecipients(users)
-        if (recipients.length === 0) return
-        return sendAssignmentNotification(
-          recipients,
-          template.title,
-          assignment.dueDate,
-          process.env.NEXTAUTH_URL ?? ''
-        )
-      })
-    ).catch((err: unknown) => {
-      console.error('Version publish notification error:', err)
-    })
-
-    return NextResponse.json({
-      template,
-      previousVersion,
-      newVersion,
-      assignmentsCreated: newAssignments.length
-    })
-  } catch (error) {
-    console.error('Error publishing new template version:', error)
     return NextResponse.json(
-      { error: 'Failed to publish new template version' },
+      {
+        pendingApproval: true,
+        previousVersion: existing.version,
+        template: { ...existing, approvalStatus: 'pending-review' }
+      },
+      { status: 202 }
+    )
+  } catch (error) {
+    console.error('Error submitting new template version:', error)
+    return NextResponse.json(
+      { error: 'Failed to submit new template version' },
       { status: 500 }
     )
   }

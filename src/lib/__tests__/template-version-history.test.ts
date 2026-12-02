@@ -83,9 +83,19 @@ describe('getTemplateVersionHistory', () => {
     expect(result).toHaveLength(2)
     expect(mockPrisma.templateVersionHistory.findMany).toHaveBeenCalledWith({
       where: { templateId: 'template_123' },
-      orderBy: { version: 'desc' }
+      orderBy: [{ version: 'desc' }, { publishedAt: 'desc' }]
     })
     expect(result[0].version).toBe(2)
+  })
+
+  it('maps savedEdit from the stored row', async () => {
+    mockPrisma.templateVersionHistory.findMany.mockResolvedValue([
+      { ...BASE_ENTRY, savedEdit: true }
+    ])
+
+    const [entry] = await getTemplateVersionHistory('template_123')
+
+    expect(entry.savedEdit).toBe(true)
   })
 
   it('returns empty array on error', async () => {
