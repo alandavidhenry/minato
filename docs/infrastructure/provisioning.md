@@ -1,0 +1,86 @@
+# Infrastructure: provisioning
+
+Terraform lives in `infrastructure/`. Modules are reusable and environments are per folder.
+
+```
+infrastructure/
+├── bootstrap/                 # one-time state backend (local state, manual)
+├── env/Development/           # dev environment
+├── env/Production/            # prod environment
+└── modules/
+    ├── resource_group/  key_vault/  storage/  app_service/
+    ├── document_intelligence/  communication_service/  gotenberg/
+    ├── ai_foundry/            # comprehension questions (infra only)
+    ├── postgres_flexible_server/  # scaffolded, NOT wired in
+    └── minato/                # composition module
+```
+
+## First-time setup (new Azure account)
+
+**Prerequisites:** Terraform ≥ 1.11; Azure CLI logged in to the target account; GitHub PAT with `read:packages` (GHCR pulls); Neon connection string.
+
+**Azure CLI login** (if the browser dialog picks the wrong account):
+
+```powershell
+az login --tenant <TENANT_ID> --use-device-code
+```
+
+Tenant ID is in Azure Portal → Entra ID → Overview.
+
+**Register the Communication provider** once per subscription. Terraform fails for ACS without it. Wait for `"Registered"`:
+
+```powershell
+az provider register --namespace Microsoft.Communication
+az provider show --namespace Microsoft.Communication --query registrationState
+```
+
+**1. Bootstrap state backend**, once per environment, run manually (not in CI):
+
+```powershell
+cd infrastructure/bootstrap/Development   # or Production
+terraform init
+terraform apply -var="subscription_id=YOUR_SUBSCRIPTION_ID"
+```
+
+**2. Secrets file**, in both `env/Development` and `env/Production`:
+
+```powershell
+Copy-Item secrets.auto.tfvars.example secrets.auto.tfvars
+```
+
+Fill in `subscription_id`, `github_token` (read:packages) and `database_url`. These files are gitignored. Never commit them.
+
+**3. Service principal for GitHub Actions (OIDC):**
+
+```powershell
+az ad sp create-for-rbac --name "sp-minato-github"
+```
+
+Add federated credentials for `repo:alandavidhenry/minato:environment:Development` and `...:environment:Production`, with audience `api://AzureADTokenExchange`. Grant **Owner** on the subscription (Contributor is not enough, because it cannot create role assignments) and **Storage Blob Data Contributor** on the state accounts.
+
+**4. GitHub environments** (`Development`, `Production`), under Settings → Environments:
+
+- Secrets: `ARM_CLIENT_ID`, `ARM_TENANT_ID`, `ARM_SUBSCRIPTION_ID`, `DATABASE_URL`, `CRON_SECRET` (`terraform output -raw cron_secret`), `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`.
+- Variables: `AZURE_APP_NAME` (`terraform output app_service_name`), `AZURE_RESOURCE_GROUP` (`terraform output resource_group_name`), `NEXTAUTH_URL` (`https://<app>.azurewebsites.net`).
+
+**5. Provision via CI:** push to `main` runs `Terraform - CICD` (plan both, apply Development). For Production, push a version tag (`git tag v1.0.0; git push origin v1.0.0`), which runs `Terraform - Prod Deploy`.
+
+**6. Deploy the app:** push to `main` for dev, or publish a GitHub release for prod. See [deployment](./deployment.md).
+
+## Routine apply
+
+Infra changes apply through GitHub Actions. To test locally first:
+
+```powershell
+cd infrastructure/env/Development   # or Production
+terraform init
+terraform plan
+```
+
+Apply locally with the SP's credentials, not your admin account (see [operations](./operations.md#key-vault-rbac)).
+
+## What Terraform manages
+
+Resource group; Key Vault (RBAC-enabled); Storage account (container `documents`, table `activityLogs`); App Service plan and app (Linux, Docker, managed identity); Document Intelligence (F0); Communication Services (managed domain); Gotenberg Container App; Azure AI Foundry.
+
+Not managed by Terraform: Docker image tags (set by GitHub Actions); the Neon schema (`prisma migrate deploy` in CI); GitHub Actions secrets (set manually, since they depend on apply output).
