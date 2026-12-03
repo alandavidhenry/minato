@@ -16,8 +16,16 @@ async function signIn(
   expectedUrl: RegExp
 ) {
   await page.goto('/auth/signin')
-  await page.getByLabel('Email').fill(email)
-  await page.getByLabel('Password', { exact: true }).fill(password)
+  const emailInput = page.getByLabel('Email')
+  const passwordInput = page.getByLabel('Password', { exact: true })
+  // The inputs are React-controlled: a fill that lands before hydration is
+  // reset to empty when React hydrates, so retry until the values stick.
+  await expect(async () => {
+    await emailInput.fill(email)
+    await passwordInput.fill(password)
+    await expect(emailInput).toHaveValue(email)
+    await expect(passwordInput).toHaveValue(password)
+  }).toPass({ timeout: 15_000 })
   await page.locator('form').getByRole('button', { name: 'Sign In' }).click()
   await page.waitForURL(expectedUrl, { timeout: 15_000 })
 }
