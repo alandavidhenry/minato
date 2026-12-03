@@ -19,13 +19,22 @@ async function signIn(
   const emailInput = page.getByLabel('Email')
   const passwordInput = page.getByLabel('Password', { exact: true })
   // The inputs are React-controlled: a fill that lands before hydration is
-  // reset to empty when React hydrates, so retry until the values stick.
-  await expect(async () => {
-    await emailInput.fill(email)
-    await passwordInput.fill(password)
-    await expect(emailInput).toHaveValue(email)
-    await expect(passwordInput).toHaveValue(password)
-  }).toPass({ timeout: 15_000 })
+  // wiped when React hydrates. React attaches __reactProps to a DOM node once
+  // it has hydrated, so wait for that before typing.
+  await page.waitForFunction(
+    () => {
+      const el = document.getElementById('email')
+      return (
+        !!el && Object.keys(el).some((key) => key.startsWith('__reactProps'))
+      )
+    },
+    undefined,
+    { timeout: 15_000 }
+  )
+  await emailInput.fill(email)
+  await passwordInput.fill(password)
+  await expect(emailInput).toHaveValue(email)
+  await expect(passwordInput).toHaveValue(password)
   await page.locator('form').getByRole('button', { name: 'Sign In' }).click()
   await page.waitForURL(expectedUrl, { timeout: 15_000 })
 }
