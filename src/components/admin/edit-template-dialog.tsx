@@ -84,6 +84,10 @@ interface EditTemplateDialogProps {
   readonly template: Template | null
   readonly onTemplateSaved: (publishedNewVersion?: boolean) => void
   readonly apiBasePath?: string
+  // Set for tenant-library templates: a new version needs a reviewer's approval
+  readonly reviewersEndpoint?: string
+  // True straight after creation: v1 has no assignments yet, so only Save applies
+  readonly isNewTemplate?: boolean
 }
 
 function generateId() {
@@ -117,7 +121,9 @@ export function EditTemplateDialog({
   onOpenChange,
   template,
   onTemplateSaved,
-  apiBasePath = '/api/admin/templates'
+  apiBasePath = '/api/admin/templates',
+  reviewersEndpoint,
+  isNewTemplate = false
 }: EditTemplateDialogProps) {
   const [isLoading, setIsLoading] = useState(false)
   const [isPublishing, setIsPublishing] = useState(false)
@@ -528,7 +534,10 @@ export function EditTemplateDialog({
     setShowPublishDialog(true)
   }
 
-  async function confirmPublishAsNewVersion(changeReason: string) {
+  async function confirmPublishAsNewVersion(
+    changeReason: string,
+    reviewerIds: string[]
+  ) {
     setIsPublishing(true)
 
     try {
@@ -539,6 +548,7 @@ export function EditTemplateDialog({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             changeReason,
+            ...(reviewersEndpoint && { reviewerIds }),
             title: title.trim(),
             description: description.trim() || null,
             category,
@@ -559,10 +569,18 @@ export function EditTemplateDialog({
       }
 
       const data = await response.json()
-      toast({
-        title: 'New version published',
-        description: `Now v${data.newVersion}. ${data.assignmentsCreated} new assignment${data.assignmentsCreated === 1 ? '' : 's'} created.`
-      })
+      if (response.status === 202) {
+        toast({
+          title: 'Submitted for review',
+          description:
+            'The new version will be published once a reviewer approves it.'
+        })
+      } else {
+        toast({
+          title: 'New version published',
+          description: `Now v${data.newVersion}. ${data.assignmentsCreated} new assignment${data.assignmentsCreated === 1 ? '' : 's'} created.`
+        })
+      }
       setShowPublishDialog(false)
       onTemplateSaved(true)
     } catch (error) {
@@ -591,13 +609,16 @@ export function EditTemplateDialog({
             </DialogDescription>
           </DialogHeader>
 
-          <div className='rounded-md border border-info/30 bg-info/10 px-4 py-3 text-sm text-info'>
-            Saving here updates the template content without triggering new
-            sign-off assignments. Use{' '}
-            <span className='font-semibold'>Publish New Version</span> (the
-            refresh icon on the templates page) when workers need to re-sign
-            because the document requirements have changed.
-          </div>
+          {!isNewTemplate && (
+            <div className='rounded-md border border-info/30 bg-info/10 px-4 py-3 text-sm text-info'>
+              Saving here updates the template content without triggering new
+              sign-off assignments, and the previous content is kept in the
+              version history as a saved edit. Use{' '}
+              <span className='font-semibold'>Publish New Version</span> (the
+              refresh icon on the templates page) when workers need to re-sign
+              because the document requirements have changed.
+            </div>
+          )}
 
           <div className='grid gap-4 py-4'>
             <div className='grid gap-2'>
@@ -1124,14 +1145,16 @@ export function EditTemplateDialog({
           </div>
 
           <DialogFooter className='flex-col gap-2 sm:flex-row'>
-            <Button
-              type='button'
-              variant='outline'
-              disabled={isLoading || isPublishing}
-              onClick={handlePublishAsNewVersion}
-            >
-              Publish as New Version
-            </Button>
+            {!isNewTemplate && (
+              <Button
+                type='button'
+                variant='outline'
+                disabled={isLoading || isPublishing}
+                onClick={handlePublishAsNewVersion}
+              >
+                Publish as New Version
+              </Button>
+            )}
             <Button type='submit' disabled={isLoading || isPublishing}>
               {isLoading ? (
                 <>
@@ -1151,6 +1174,7 @@ export function EditTemplateDialog({
         onOpenChange={setShowPublishDialog}
         templateTitle={title}
         isSubmitting={isPublishing}
+        reviewersEndpoint={reviewersEndpoint}
         onConfirm={confirmPublishAsNewVersion}
       />
     </Dialog>

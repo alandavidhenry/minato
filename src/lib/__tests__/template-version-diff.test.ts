@@ -2,7 +2,94 @@ import { describe, expect, it } from 'vitest'
 
 import type { TemplateSnapshot } from '@/types/template-version-history'
 
-import { diffTemplateSnapshots } from '../template-version-diff'
+import {
+  diffTemplateSnapshots,
+  hasTemplateContentChanged
+} from '../template-version-diff'
+
+describe('hasTemplateContentChanged', () => {
+  const before = {
+    title: 'Farmyard Safety Checklist',
+    description: 'Annual review',
+    formSchema: null,
+    questions: null,
+    category: 'General',
+    sourceType: 'form',
+    uploadMode: null,
+    sourceDocBlobPath: null,
+    sourceDocOriginalBlobPath: null,
+    sourceDocFileName: null
+  }
+
+  it('is false when no content fields are in the update', () => {
+    expect(hasTemplateContentChanged(before, {})).toBe(false)
+  })
+
+  it('is false when a content field is sent with its existing value', () => {
+    expect(
+      hasTemplateContentChanged(before, {
+        title: 'Farmyard Safety Checklist',
+        description: 'Annual review',
+        formSchema: null,
+        questions: null
+      })
+    ).toBe(false)
+  })
+
+  it('treats an undefined stored value as null', () => {
+    expect(
+      hasTemplateContentChanged(
+        { ...before, description: undefined },
+        { description: null }
+      )
+    ).toBe(false)
+  })
+
+  it('is true when the title changes', () => {
+    expect(hasTemplateContentChanged(before, { title: 'New title' })).toBe(true)
+  })
+
+  it('is true when the form schema changes', () => {
+    expect(
+      hasTemplateContentChanged(before, {
+        formSchema: [
+          { id: 'f1', label: 'Exits?', type: 'checkbox', required: false }
+        ]
+      })
+    ).toBe(true)
+  })
+
+  it('is true when questions are cleared', () => {
+    expect(
+      hasTemplateContentChanged(
+        { ...before, questions: [{ id: 'q1', question: 'Q?' }] },
+        { questions: null }
+      )
+    ).toBe(true)
+  })
+
+  it('is true when the category changes', () => {
+    expect(hasTemplateContentChanged(before, { category: 'Fire Safety' })).toBe(
+      true
+    )
+  })
+
+  it('is true when a source document is replaced', () => {
+    expect(
+      hasTemplateContentChanged(before, {
+        sourceDocFileName: 'Policy v2.docx'
+      })
+    ).toBe(true)
+  })
+
+  it('ignores non-content fields such as review settings', () => {
+    expect(
+      hasTemplateContentChanged(before, {
+        reviewPeriodMonths: 6
+      } as Partial<typeof before>)
+    ).toBe(false)
+  })
+})
 
 const BASE: TemplateSnapshot = {
   title: 'Farmyard Safety Checklist',

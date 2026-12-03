@@ -58,7 +58,7 @@ export async function GET(
       id: `current-${template.id}`,
       templateId: template.id,
       version: template.version,
-      changeReason: null,
+      changeReason: template.changeReason,
       snapshot: {
         title: template.title,
         description: template.description,
@@ -68,6 +68,7 @@ export async function GET(
       publishedAt: template.updatedAt,
       publishedBy: null,
       publishedByName: null,
+      savedEdit: false,
       isCurrent: true
     }
 
@@ -82,11 +83,16 @@ export async function GET(
       publishedByName: h.publishedBy
         ? (authorNames.get(h.publishedBy) ?? null)
         : null,
+      savedEdit: h.savedEdit,
       isCurrent: false
     }))
 
+    // Newest version first. Saved edits share a version number, so within a
+    // version the most recent change comes first.
     const entries = [currentEntry, ...historyEntries].sort(
-      (a, b) => b.version - a.version
+      (a, b) =>
+        b.version - a.version ||
+        new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime()
     )
 
     const reviews = reviewRows.map((r) => ({

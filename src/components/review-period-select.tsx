@@ -1,5 +1,6 @@
 'use client'
 
+import { Info } from 'lucide-react'
 import { useState } from 'react'
 
 import { Input } from '@/components/ui/input'
@@ -11,6 +12,12 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger
+} from '@/components/ui/tooltip'
 import {
   isValidReviewPeriod,
   MAX_REVIEW_MONTHS,
@@ -37,6 +44,8 @@ interface ReviewPeriodSelectProps {
   label?: string
   defaultLabel?: string
   description?: string
+  // Optional hint shown in a hover tooltip beside the label
+  labelTooltip?: string
 }
 
 export function ReviewPeriodSelect({
@@ -46,7 +55,8 @@ export function ReviewPeriodSelect({
   disabled,
   label = 'Review period',
   defaultLabel = 'Use default',
-  description = 'How often this document is reviewed. It can be changed later in Review settings.'
+  description = 'How often this document is reviewed. It can be changed later in Review settings.',
+  labelTooltip
 }: ReviewPeriodSelectProps) {
   const isPreset = (m: number | null) =>
     m !== null &&
@@ -88,7 +98,27 @@ export function ReviewPeriodSelect({
 
   return (
     <div className='grid gap-2'>
-      <Label htmlFor={id}>{label}</Label>
+      <div className='flex items-center gap-1.5'>
+        <Label htmlFor={id}>{label}</Label>
+        {labelTooltip && (
+          <TooltipProvider delayDuration={150}>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type='button'
+                  aria-label={`About ${label.toLowerCase()}`}
+                  className='inline-flex rounded-full text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+                >
+                  <Info className='h-4 w-4' aria-hidden='true' />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent className='max-w-xs'>
+                {labelTooltip}
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+        )}
+      </div>
       <Select
         value={selectValue}
         onValueChange={handleSelect}

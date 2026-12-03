@@ -103,6 +103,15 @@ export async function POST(
     if (!template) {
       return NextResponse.json({ error: 'Template not found' }, { status: 400 })
     }
+    if (template.approvalStatus === 'pending-review') {
+      return NextResponse.json(
+        {
+          error:
+            'This template must be approved by a reviewer before it can be assigned'
+        },
+        { status: 409 }
+      )
+    }
     const currentVersion = template.version
 
     if (userId) {

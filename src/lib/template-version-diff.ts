@@ -80,3 +80,33 @@ export function diffTemplateSnapshots(
     questions: diffById(before.questions, after.questions)
   }
 }
+
+// Template fields that make up a version's content (the same fields a
+// TemplateSnapshot captures). Review settings are deliberately excluded.
+export const TEMPLATE_CONTENT_KEYS = [
+  'title',
+  'description',
+  'formSchema',
+  'questions',
+  'category',
+  'sourceType',
+  'uploadMode',
+  'sourceDocBlobPath',
+  'sourceDocOriginalBlobPath',
+  'sourceDocFileName'
+] as const
+
+export type TemplateContentKey = (typeof TEMPLATE_CONTENT_KEYS)[number]
+
+// True when an update sends a content field whose value differs from the
+// stored one. Fields absent from the update (undefined) are not changes.
+export function hasTemplateContentChanged(
+  before: Partial<Record<TemplateContentKey, unknown>>,
+  updates: Partial<Record<TemplateContentKey, unknown>>
+): boolean {
+  return TEMPLATE_CONTENT_KEYS.some((key) => {
+    const next = updates[key]
+    if (next === undefined) return false
+    return JSON.stringify(next ?? null) !== JSON.stringify(before[key] ?? null)
+  })
+}

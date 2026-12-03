@@ -4,6 +4,7 @@ import { Loader2, Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
 
 import { ReviewPeriodSelect } from '@/components/review-period-select'
+import { TemplateReviewerSelect } from '@/components/template-reviewer-select'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -25,18 +26,44 @@ import {
 } from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
 import { toast } from '@/components/ui/use-toast'
+import type { ComprehensionQuestion } from '@/types/comprehension-question'
 import {
   DOCUMENT_TEMPLATE_CATEGORIES,
   type DocumentTemplateCategory,
   type DocumentTemplateSourceType,
   type DocumentTemplateUploadMode
 } from '@/types/document-template'
+import type { FormField } from '@/types/form-schema'
+
+// Template as returned by the create endpoint (JSON, so dates are strings).
+// Matches the Template shape the list pages pass to EditTemplateDialog.
+export interface CreatedTemplate {
+  id: string
+  title: string
+  description: string | null
+  formSchema: FormField[] | null
+  questions: ComprehensionQuestion[] | null
+  blobPath: string | null
+  version: number
+  createdAt: string
+  category: string
+  sourceType: DocumentTemplateSourceType
+  uploadMode: DocumentTemplateUploadMode | null
+  sourceDocFileName: string | null
+  reviewDueAt: string | null
+  reviewOwnerId: string | null
+  reviewPeriodMonths: number
+  lastReviewedAt: string | null
+  approvalStatus: string
+}
 
 interface CreateTemplateDialogProps {
   readonly open: boolean
   readonly onOpenChange: (open: boolean) => void
-  readonly onTemplateCreated: () => void
+  readonly onTemplateCreated: (template: CreatedTemplate) => void
   readonly apiBasePath?: string
+  // Set for tenant-library templates: one or more reviewers must approve before assignment
+  readonly reviewersEndpoint?: string
 }
 
 interface UploadedDocument {
@@ -49,7 +76,8 @@ export function CreateTemplateDialog({
   open,
   onOpenChange,
   onTemplateCreated,
-  apiBasePath = '/api/admin/templates'
+  apiBasePath = '/api/admin/templates',
+  reviewersEndpoint
 }: CreateTemplateDialogProps) {
   const [isLoading, setIsLoading] = useState(false)
   const [formData, setFormData] = useState({
@@ -57,6 +85,7 @@ export function CreateTemplateDialog({
     description: '',
     category: 'General' as DocumentTemplateCategory
   })
+  const [reviewerIds, setReviewerIds] = useState<string[]>([])
   const [reviewPeriodMonths, setReviewPeriodMonths] = useState<number | null>(
     null
   )
@@ -80,6 +109,7 @@ export function CreateTemplateDialog({
   function resetState() {
     setFormData({ title: '', description: '', category: 'General' })
     setReviewPeriodMonths(null)
+    setReviewerIds([])
     setSourceType('form')
     setUploadMode('read-only')
     setUploadedDocument(null)
@@ -129,6 +159,15 @@ export function CreateTemplateDialog({
       return
     }
 
+    if (reviewersEndpoint && reviewerIds.length === 0) {
+      toast({
+        title: 'Validation Error',
+        description: 'Select at least one reviewer',
+        variant: 'destructive'
+      })
+      return
+    }
+
     if (sourceType === 'upload' && !uploadedDocument) {
       toast({
         title: 'Validation Error',
@@ -149,6 +188,7 @@ export function CreateTemplateDialog({
           description: formData.description.trim() || undefined,
           category: formData.category,
           ...(reviewPeriodMonths !== null && { reviewPeriodMonths }),
+          ...(reviewersEndpoint && { reviewerIds }),
           sourceType,
           ...(sourceType === 'upload' &&
             uploadedDocument && {
@@ -165,7 +205,10 @@ export function CreateTemplateDialog({
         throw new Error(error.error || 'Failed to create template')
       }
 
-      onTemplateCreated()
+      const { template } = (await response.json()) as {
+        template: CreatedTemplate
+      }
+      onTemplateCreated(template)
       resetState()
     } catch (error) {
       toast({
@@ -242,7 +285,25 @@ export function CreateTemplateDialog({
               value={reviewPeriodMonths}
               onChange={setReviewPeriodMonths}
               disabled={isLoading}
+              labelTooltip='The review period is valid unless a significant change has occurred.'
             />
+
+            {reviewersEndpoint && (
+              <div className='grid gap-2'>
+                <Label htmlFor='template-reviewers'>Reviewers</Label>
+                <TemplateReviewerSelect
+                  id='template-reviewers'
+                  endpoint={reviewersEndpoint}
+                  value={reviewerIds}
+                  onChange={setReviewerIds}
+                  disabled={isLoading}
+                />
+                <p className='text-xs text-muted-foreground'>
+                  Any one selected reviewer can approve it before it can be
+                  assigned.
+                </p>
+              </div>
+            )}
 
             <Separator />
 

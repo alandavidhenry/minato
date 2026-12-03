@@ -5,7 +5,7 @@
 # GlobalStandard (pay-per-token, no reserved capacity) deployment of the
 # cheapest available model tier is the appropriate SKU, not provisioned
 # throughput. Generated questions are never auto-published - see the
-# human-review gate noted in future-considerations.md.
+# human-review gate (docs/roadmap/market-and-automations.md).
 
 locals {
   location_short = {

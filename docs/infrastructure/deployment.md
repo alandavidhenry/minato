@@ -1,0 +1,32 @@
+# Deployment
+
+Docker → GitHub Container Registry (ghcr.io) → Azure App Service.
+
+## Pipeline
+
+CI/CD via GitHub Actions: `main` → dev, release → prod.
+
+1. Lint
+2. Security scan
+3. **Playwright E2E** (`.github/workflows/playwright.yml`, called from `pr-check.yml`, `dev-deploy.yml` and `prod-deploy.yml`). Spins up Postgres, Azurite and Gotenberg. Migrates and seeds a throwaway DB, builds and starts the app, runs `e2e/`.
+4. Docker build and push
+5. **`prisma migrate deploy`** against Neon
+6. Azure App Service deploy
+7. **Smoke test:** `GET /api/health/deep`, 12 retries × 15 s
+
+`DATABASE_URL` must be a GitHub environment secret for both `dev` and `prod`.
+
+## Health checks
+
+Two routes, deliberately split:
+
+- `GET /api/health` (`src/app/api/health/route.ts`): liveness only, **no DB or storage calls**. App Service pings it about every 60 s, for the app's whole lifetime. A Neon query on each ping would keep compute awake around the clock and burn the free-tier compute quota within days. **Do not add dependency checks to this route.**
+- `GET /api/health/deep` (`src/app/api/health/deep/route.ts`): runs `SELECT 1` and a Blob `getProperties`. Used only by the CI smoke test.
+
+## Gotenberg
+
+`infrastructure/modules/gotenberg/`: an Azure Container App (Consumption, scales to zero) running `gotenberg/gotenberg:8`. Used for Word→PDF. Not VNet-isolated, because the F1 plan has no VNet integration. It is locked down with basic auth. See [ADR-009](../adr/009-gotenberg-container.md).
+
+## Reminders workflow
+
+`.github/workflows/reminders.yml` calls `GET /api/cron/reminders` daily at 08:00 UTC, using the `prod` environment and `CRON_SECRET`.

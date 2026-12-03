@@ -17,6 +17,11 @@ async function checkAdminPermission() {
   return roles.some((r) => ADMIN_ROLES.includes(r))
 }
 
+async function getSessionUserId() {
+  const session = await getServerSession(authOptions)
+  return session?.user?.id ?? null
+}
+
 export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -71,7 +76,11 @@ export async function PATCH(
       )
     }
 
-    const success = await updateDocumentTemplate(id, updates)
+    const success = await updateDocumentTemplate(
+      id,
+      updates,
+      await getSessionUserId()
+    )
 
     if (!success) {
       return NextResponse.json({ error: 'Template not found' }, { status: 404 })

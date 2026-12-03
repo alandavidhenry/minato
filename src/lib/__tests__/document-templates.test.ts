@@ -46,6 +46,8 @@ const BASE_TEMPLATE = {
   sourceDocBlobPath: null,
   sourceDocOriginalBlobPath: null,
   sourceDocFileName: null,
+  approvalStatus: 'approved',
+  changeReason: null,
   createdAt: new Date('2024-01-01T00:00:00.000Z'),
   updatedAt: new Date('2024-01-01T00:00:00.000Z')
 }
@@ -244,6 +246,14 @@ describe('getDocumentTemplateById', () => {
 })
 
 describe('updateDocumentTemplate', () => {
+  beforeEach(() => {
+    mockPrisma.documentTemplate.findUnique.mockResolvedValue(BASE_TEMPLATE)
+    mockPrisma.templateVersionHistory.create.mockResolvedValue({})
+    mockPrisma.$transaction.mockImplementation(
+      async (ops: Promise<unknown>[]) => Promise.all(ops)
+    )
+  })
+
   it('updates and returns true', async () => {
     mockPrisma.documentTemplate.update.mockResolvedValue({
       ...BASE_TEMPLATE,
@@ -294,6 +304,92 @@ describe('updateDocumentTemplate', () => {
   it('returns false on error', async () => {
     mockPrisma.documentTemplate.update.mockRejectedValue(new Error('not found'))
     expect(await updateDocumentTemplate('missing', { title: 'X' })).toBe(false)
+  })
+
+  it('returns false without updating when the template does not exist', async () => {
+    mockPrisma.documentTemplate.findUnique.mockResolvedValue(null)
+
+    expect(await updateDocumentTemplate('missing', { title: 'X' })).toBe(false)
+    expect(mockPrisma.documentTemplate.update).not.toHaveBeenCalled()
+    expect(mockPrisma.templateVersionHistory.create).not.toHaveBeenCalled()
+  })
+
+  it('snapshots the pre-save content at the same version when content changes', async () => {
+    mockPrisma.documentTemplate.update.mockResolvedValue(BASE_TEMPLATE)
+
+    await updateDocumentTemplate(
+      'template_123',
+      { title: 'Renamed checklist' },
+      'user_1'
+    )
+
+    expect(mockPrisma.templateVersionHistory.create).toHaveBeenCalledWith({
+      data: {
+        templateId: 'template_123',
+        version: 1,
+        changeReason: null,
+        savedEdit: true,
+        snapshot: expect.objectContaining({
+          title: 'Farmyard Safety Checklist',
+          description: 'Annual farmyard safety review',
+          category: 'General'
+        }),
+        publishedBy: 'user_1'
+      }
+    })
+    expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1)
+    expect(mockPrisma.documentTemplate.update).toHaveBeenCalledWith({
+      where: { id: 'template_123' },
+      data: { title: 'Renamed checklist' }
+    })
+  })
+
+  it('records no publisher when savedBy is not given', async () => {
+    mockPrisma.documentTemplate.update.mockResolvedValue(BASE_TEMPLATE)
+
+    await updateDocumentTemplate('template_123', { title: 'Renamed' })
+
+    expect(mockPrisma.templateVersionHistory.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ publishedBy: null })
+      })
+    )
+  })
+
+  it('writes no snapshot when the content is unchanged', async () => {
+    mockPrisma.documentTemplate.update.mockResolvedValue(BASE_TEMPLATE)
+
+    await updateDocumentTemplate(
+      'template_123',
+      { title: 'Farmyard Safety Checklist', formSchema: null },
+      'user_1'
+    )
+
+    expect(mockPrisma.templateVersionHistory.create).not.toHaveBeenCalled()
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled()
+    expect(mockPrisma.documentTemplate.update).toHaveBeenCalledTimes(1)
+  })
+
+  it('writes no snapshot for review-only updates', async () => {
+    mockPrisma.documentTemplate.update.mockResolvedValue(BASE_TEMPLATE)
+
+    await updateDocumentTemplate(
+      'template_123',
+      { reviewPeriodMonths: 6, reviewOwnerId: 'user_2' },
+      'user_1'
+    )
+
+    expect(mockPrisma.templateVersionHistory.create).not.toHaveBeenCalled()
+    expect(mockPrisma.documentTemplate.update).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not bump the version when saving content', async () => {
+    mockPrisma.documentTemplate.update.mockResolvedValue(BASE_TEMPLATE)
+
+    await updateDocumentTemplate('template_123', { title: 'Renamed' })
+
+    const data = mockPrisma.documentTemplate.update.mock.calls[0][0].data
+    expect(data).not.toHaveProperty('version')
   })
 
   it('saves category when provided', async () => {
@@ -428,7 +524,7 @@ describe('publishNewTemplateVersion', () => {
       data: {
         templateId: 'template_123',
         version: 1,
-        changeReason: 'New COSHH regulation April 2026',
+        changeReason: null,
         snapshot: {
           title: BASE_TEMPLATE.title,
           description: BASE_TEMPLATE.description,
@@ -444,6 +540,39 @@ describe('publishNewTemplateVersion', () => {
         publishedBy: 'user_1'
       }
     })
+  })
+
+  it('archives the reason that produced the replaced version and stores the new reason on the template', async () => {
+    mockPrisma.documentTemplate.findUnique.mockResolvedValue({
+      ...BASE_TEMPLATE,
+      version: 2,
+      changeReason: 'Corrected question wording'
+    })
+    mockPrisma.templateVersionHistory.create.mockResolvedValue({})
+    mockPrisma.documentTemplate.update.mockResolvedValue({
+      ...BASE_TEMPLATE,
+      version: 3,
+      changeReason: 'Reclassified as COSHH'
+    })
+
+    await publishNewTemplateVersion('template_123', {
+      changeReason: 'Reclassified as COSHH'
+    })
+
+    expect(mockPrisma.templateVersionHistory.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        version: 2,
+        changeReason: 'Corrected question wording'
+      })
+    })
+    expect(mockPrisma.documentTemplate.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          version: { increment: 1 },
+          changeReason: 'Reclassified as COSHH'
+        })
+      })
+    )
   })
 
   it('applies source doc updates alongside version increment', async () => {
