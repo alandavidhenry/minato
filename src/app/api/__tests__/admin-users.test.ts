@@ -18,15 +18,21 @@ import { GET as listUsers } from '../admin/users/route'
 // Module mocks
 // ---------------------------------------------------------------------------
 
-vi.mock('@/lib/auth', () => ({ authOptions: {} }))
-
 const { mockGetServerSession } = vi.hoisted(() => ({
   mockGetServerSession: vi.fn()
 }))
-vi.mock('next-auth', () => ({ getServerSession: mockGetServerSession }))
+vi.mock('@/lib/session', () => ({ getServerSession: mockGetServerSession }))
 
 const { mockPrisma, mockBcrypt } = vi.hoisted(() => {
   const mockPrisma = {
+    account: {
+      findFirst: vi.fn(),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      create: vi.fn()
+    },
+    session: {
+      deleteMany: vi.fn()
+    },
     user: {
       findUnique: vi.fn(),
       findMany: vi.fn(),
@@ -665,7 +671,9 @@ describe('POST /api/admin/users/[id]/reset-password', () => {
 
   it('returns 404 when user not found', async () => {
     mockGetServerSession.mockResolvedValue(ADMIN_SESSION)
-    mockPrisma.user.update.mockRejectedValue(new Error('record not found'))
+    // No credential row to update, and the insert fails on the User foreign key
+    mockPrisma.account.updateMany.mockResolvedValueOnce({ count: 0 })
+    mockPrisma.account.create.mockRejectedValueOnce(new Error('foreign key'))
     const req = jsonRequest(
       'http://localhost/api/admin/users/ghost@example.com/reset-password',
       'POST',

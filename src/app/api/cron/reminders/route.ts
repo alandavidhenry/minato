@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
             r.recipients,
             r.templateTitle,
             r.dueDate,
-            process.env.NEXTAUTH_URL ?? ''
+            process.env.BETTER_AUTH_URL ?? ''
           )
         )
     )
@@ -44,7 +44,7 @@ export async function GET(request: NextRequest) {
           target.assignment.templateTitle,
           target.assignment.dueDate,
           target.assignment.isOverdue,
-          process.env.NEXTAUTH_URL ?? ''
+          process.env.BETTER_AUTH_URL ?? ''
         )
       )
     )
@@ -63,7 +63,7 @@ export async function GET(request: NextRequest) {
           t.recipients,
           t.templateTitle,
           t.reviewDueAt,
-          process.env.NEXTAUTH_URL ?? '',
+          process.env.BETTER_AUTH_URL ?? '',
           t.isCompanyTemplate
         )
       )

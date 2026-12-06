@@ -1,24 +1,23 @@
 // src/app/api/admin/templates/route.ts
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
 
-import { authOptions } from '@/lib/auth'
 import {
   createDocumentTemplate,
   getAllDocumentTemplates
 } from '@/lib/document-templates'
 import { isValidReviewPeriod } from '@/lib/review-dates'
+import { getServerSession } from '@/lib/session'
 import { areEligibleReviewers } from '@/lib/template-approvals'
 import { ADMIN_ROLES } from '@/types/rbac'
 
 async function checkAdminPermission() {
-  const session = await getServerSession(authOptions)
+  const session = await getServerSession()
   const roles = session?.user?.roles ?? []
   return roles.some((r) => ADMIN_ROLES.includes(r))
 }
 
 async function getSessionUserId() {
-  const session = await getServerSession(authOptions)
+  const session = await getServerSession()
   return session?.user?.id
 }
 

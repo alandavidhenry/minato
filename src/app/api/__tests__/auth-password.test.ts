@@ -9,6 +9,14 @@ import { POST as resetPassword } from '../auth/reset-password/route'
 
 const { mockPrisma, mockBcrypt } = vi.hoisted(() => {
   const mockPrisma = {
+    account: {
+      findFirst: vi.fn(),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      create: vi.fn()
+    },
+    session: {
+      deleteMany: vi.fn()
+    },
     user: {
       findUnique: vi.fn(),
       update: vi.fn()
@@ -84,7 +92,7 @@ beforeEach(() => {
   mockBeginSend.mockResolvedValue({
     pollUntilDone: vi.fn().mockResolvedValue({})
   })
-  process.env.NEXTAUTH_URL = 'http://localhost:3000'
+  process.env.BETTER_AUTH_URL = 'http://localhost:3000'
   process.env.AZURE_COMMUNICATION_CONNECTION_STRING = 'mock-acs-connection'
   process.env.ACS_SENDER_ADDRESS = 'DoNotReply@mock.azurecomm.net'
 })
@@ -215,9 +223,9 @@ describe('POST /api/auth/reset-password', () => {
     expect(res.status).toBe(200)
     expect((await res.json()).success).toBe(true)
     expect(mockBcrypt.hash).toHaveBeenCalledWith('newPassword1', 10)
-    expect(mockPrisma.user.update).toHaveBeenCalledWith({
-      where: { id: BASE_USER.id },
-      data: { passwordHash: '$newhashed' }
+    expect(mockPrisma.account.updateMany).toHaveBeenCalledWith({
+      where: { userId: BASE_USER.id, providerId: 'credential' },
+      data: { password: '$newhashed' }
     })
   })
 })

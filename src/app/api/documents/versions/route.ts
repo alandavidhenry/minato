@@ -1,8 +1,8 @@
 // src/app/api/documents/versions/route.ts
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
 
 import { getDocumentVersions } from '@/lib/list-blobs'
+import { getServerSession } from '@/lib/session'
 
 export async function GET(request: NextRequest) {
   // Check authentication

@@ -1,10 +1,10 @@
 'use client'
 
 import { Download } from 'lucide-react'
-import { useSession } from 'next-auth/react'
 import { useState } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { useSession } from '@/lib/auth-client'
 
 interface DownloadCellProps {
   readonly name: string

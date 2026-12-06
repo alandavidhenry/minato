@@ -1,7 +1,6 @@
 'use client'
 
 import { QrCode, Share2 } from 'lucide-react'
-import { useSession } from 'next-auth/react'
 import { useState } from 'react'
 
 import { QrCodeModal } from '@/components/qr-code-modal'
@@ -9,6 +8,7 @@ import { ShareModal } from '@/components/share-modal'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/use-toast'
 import { VersionUploadModal } from '@/components/version-upload-modal'
+import { useSession } from '@/lib/auth-client'
 import { parseFileName } from '@/lib/version-manager'
 
 interface ShareCellProps {

@@ -2,15 +2,14 @@
 // Returns all individual (user-level) assignments for a given company,
 // i.e. assignments where userId IS NOT NULL and customerCompanyId matches.
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
 
 import { getAssignmentsForUserOnly } from '@/lib/assignments'
-import { authOptions } from '@/lib/auth'
+import { getServerSession } from '@/lib/session'
 import { getUsersByCompany } from '@/lib/user-database'
 import { ADMIN_ROLES } from '@/types/rbac'
 
 async function checkAdminPermission() {
-  const session = await getServerSession(authOptions)
+  const session = await getServerSession()
   const roles = session?.user?.roles ?? []
   return roles.some((r) => ADMIN_ROLES.includes(r))
 }

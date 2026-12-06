@@ -66,7 +66,7 @@ The Client Administrator is responsible for:
 ## Tech Stack
 
 - **Framework:** Next.js 16 (App Router, standalone Docker output)
-- **Auth:** NextAuth.js v4 with Credentials provider
+- **Auth:** Better Auth (email and password, Prisma adapter; see [ADR-014](docs/decisions/014-better-auth.md))
 - **Storage:** Azure Blob Storage (files) + PostgreSQL (activity logs)
 - **Database:** Neon PostgreSQL (users, password resets) via Prisma ORM
 - **Email:** Azure Communication Services — managed sending domain, no custom domain required
@@ -106,7 +106,7 @@ If you'd rather run these individually instead of via Docker Compose (e.g. the V
    cp .env.example .env.local
    ```
 
-   Then fill in `NEXTAUTH_SECRET`, `DEFAULT_ADMIN_EMAIL`, and (if testing email) `AZURE_COMMUNICATION_CONNECTION_STRING`/`ACS_SENDER_ADDRESS`.
+   Then fill in `BETTER_AUTH_SECRET`, `DEFAULT_ADMIN_EMAIL`, and (if testing email) `AZURE_COMMUNICATION_CONNECTION_STRING`/`ACS_SENDER_ADDRESS`.
 
 3. Start the backing services:
 

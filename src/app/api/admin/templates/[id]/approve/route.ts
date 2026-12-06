@@ -1,8 +1,7 @@
 import { NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
 
-import { authOptions } from '@/lib/auth'
 import { getDocumentTemplateById } from '@/lib/document-templates'
+import { getServerSession } from '@/lib/session'
 import {
   approveTemplateChange,
   notifyNewVersionAssignments
@@ -39,7 +38,7 @@ export async function POST(
   _request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getServerSession(authOptions)
+  const session = await getServerSession()
   const roles = session?.user?.roles ?? []
   if (!session?.user?.id || !roles.some((r) => ADMIN_ROLES.includes(r))) {
     return NextResponse.json(

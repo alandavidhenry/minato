@@ -6,8 +6,7 @@ import { POST as uploadFile } from '../signoff/[companyId]/[assignmentId]/upload
 const { mockGetServerSession } = vi.hoisted(() => ({
   mockGetServerSession: vi.fn()
 }))
-vi.mock('next-auth', () => ({ getServerSession: mockGetServerSession }))
-vi.mock('@/lib/auth', () => ({ authOptions: {} }))
+vi.mock('@/lib/session', () => ({ getServerSession: mockGetServerSession }))
 
 const { mockGetCompanyById } = vi.hoisted(() => ({
   mockGetCompanyById: vi.fn()

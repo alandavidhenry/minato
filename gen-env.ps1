@@ -29,9 +29,9 @@ AZURE_AD_USER_ROLE_ID=$user_role_id
 NEXT_PUBLIC_AZURE_AD_ADMIN_ROLE_ID=$admin_role_id
 NEXT_PUBLIC_AZURE_AD_USER_ROLE_ID=$user_role_id
 
-# Next Auth
-NEXTAUTH_SECRET=$nextauth_secret
-NEXTAUTH_URL=$app_service_url
+# Better Auth
+BETTER_AUTH_SECRET=$nextauth_secret
+BETTER_AUTH_URL=$app_service_url
 
 # Default admin (will be granted admin privileges regardless of Azure AD role)
 DEFAULT_ADMIN_EMAIL=alandavidhenry@outlook.com

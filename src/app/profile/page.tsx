@@ -1,7 +1,6 @@
 'use client'
 
 import { Loader2, Save, ShieldCheck } from 'lucide-react'
-import { useSession } from 'next-auth/react'
 import { useCallback, useEffect, useState } from 'react'
 
 import { PageHeader } from '@/components/page-header'
@@ -20,6 +19,7 @@ import { Label } from '@/components/ui/label'
 import { PasswordInput } from '@/components/ui/password-input'
 import { Separator } from '@/components/ui/separator'
 import { toast } from '@/components/ui/use-toast'
+import { useSession } from '@/lib/auth-client'
 import type { ProfilePermissions } from '@/lib/user-database'
 
 interface ProfileUser {

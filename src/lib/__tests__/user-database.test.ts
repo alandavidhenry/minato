@@ -25,7 +25,6 @@ import {
   updateUser,
   updateUserProfile,
   verifyPasswordById,
-  verifyUserCredentials,
   type UserData
 } from '../user-database'
 
@@ -49,6 +48,14 @@ const { mockPrisma, mockBcrypt } = vi.hoisted(() => {
     },
     passwordReset: {
       deleteMany: vi.fn()
+    },
+    account: {
+      findFirst: vi.fn(),
+      updateMany: vi.fn(),
+      create: vi.fn()
+    },
+    session: {
+      deleteMany: vi.fn()
     }
   }
   const mockBcrypt = {
@@ -65,7 +72,6 @@ const BASE_USER = {
   id: 'cuid_abc123',
   email: 'user@example.com',
   displayName: 'Alice',
-  passwordHash: '$hashed',
   role: 'Customer',
   jobRole: null,
   lineManagerId: null,
@@ -78,7 +84,6 @@ const NO_EMAIL_USER = {
   ...BASE_USER,
   id: 'cuid_noemail',
   email: null,
-  passwordHash: null,
   displayName: 'Bob (no email)',
   lineManagerId: 'cuid_manager'
 }
@@ -94,6 +99,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   mockBcrypt.hash.mockResolvedValue('$hashed')
   mockBcrypt.compare.mockResolvedValue(false)
+  mockPrisma.account.updateMany.mockResolvedValue({ count: 0 })
 })
 
 describe('createUser', () => {
@@ -112,6 +118,14 @@ describe('createUser', () => {
     expect(user?.displayName).toBe('Alice')
     expect(user?.role).toBe('Customer')
     expect(mockBcrypt.hash).toHaveBeenCalledWith('secret', 10)
+    expect(mockPrisma.account.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        accountId: 'cuid_abc123',
+        providerId: 'credential',
+        userId: 'cuid_abc123',
+        password: '$hashed'
+      })
+    })
     expect(user?.createdAt).toBe('2024-01-01T00:00:00.000Z')
   })
 
@@ -125,7 +139,7 @@ describe('createUser', () => {
 
     expect(user).not.toBeNull()
     expect(user?.email).toBeNull()
-    expect(user?.passwordHash).toBeNull()
+    expect(mockPrisma.account.create).not.toHaveBeenCalled()
     expect(user?.lineManagerId).toBe('cuid_manager')
     expect(mockBcrypt.hash).not.toHaveBeenCalled()
     // No email → skip duplicate check
@@ -156,72 +170,43 @@ describe('createUser', () => {
   })
 })
 
-describe('verifyUserCredentials', () => {
-  it('returns the user when credentials are correct', async () => {
-    mockPrisma.user.findUnique.mockResolvedValue(BASE_USER)
-    mockBcrypt.compare.mockResolvedValue(true)
-
-    const user = await verifyUserCredentials('user@example.com', 'secret')
-
-    expect(user).not.toBeNull()
-    expect(user?.email).toBe('user@example.com')
-  })
-
-  it('returns null when the password is wrong', async () => {
-    mockPrisma.user.findUnique.mockResolvedValue(BASE_USER)
-    mockBcrypt.compare.mockResolvedValue(false)
-
-    const user = await verifyUserCredentials('user@example.com', 'wrong')
-    expect(user).toBeNull()
-  })
-
-  it('returns null when the user does not exist', async () => {
-    mockPrisma.user.findUnique.mockResolvedValue(null)
-    const user = await verifyUserCredentials('ghost@example.com', 'secret')
-    expect(user).toBeNull()
-  })
-
-  it('returns null for no-email workers (null passwordHash)', async () => {
-    mockPrisma.user.findUnique.mockResolvedValue(NO_EMAIL_USER)
-    const user = await verifyUserCredentials('anything@example.com', 'any')
-    expect(user).toBeNull()
-    expect(mockBcrypt.compare).not.toHaveBeenCalled()
-  })
-})
-
 describe('verifyPasswordById', () => {
   it('returns true when the password matches', async () => {
-    mockPrisma.user.findUnique.mockResolvedValue(BASE_USER)
+    mockPrisma.account.findFirst.mockResolvedValue({ password: '$hashed' })
     mockBcrypt.compare.mockResolvedValue(true)
 
     const result = await verifyPasswordById('cuid_abc123', 'secret')
     expect(result).toBe(true)
+    expect(mockPrisma.account.findFirst).toHaveBeenCalledWith({
+      where: { userId: 'cuid_abc123', providerId: 'credential' },
+      select: { password: true }
+    })
     expect(mockBcrypt.compare).toHaveBeenCalledWith('secret', '$hashed')
   })
 
   it('returns false when the password does not match', async () => {
-    mockPrisma.user.findUnique.mockResolvedValue(BASE_USER)
+    mockPrisma.account.findFirst.mockResolvedValue({ password: '$hashed' })
     mockBcrypt.compare.mockResolvedValue(false)
 
     const result = await verifyPasswordById('cuid_abc123', 'wrong')
     expect(result).toBe(false)
   })
 
-  it('returns false for a user with no passwordHash', async () => {
-    mockPrisma.user.findUnique.mockResolvedValue(NO_EMAIL_USER)
+  it('returns false for a user with no credential account', async () => {
+    mockPrisma.account.findFirst.mockResolvedValue(null)
     const result = await verifyPasswordById('cuid_noemail', 'any')
     expect(result).toBe(false)
     expect(mockBcrypt.compare).not.toHaveBeenCalled()
   })
 
   it('returns false when the user does not exist', async () => {
-    mockPrisma.user.findUnique.mockResolvedValue(null)
+    mockPrisma.account.findFirst.mockResolvedValue(null)
     const result = await verifyPasswordById('ghost', 'any')
     expect(result).toBe(false)
   })
 
   it('returns false on unexpected errors', async () => {
-    mockPrisma.user.findUnique.mockRejectedValue(new Error('db error'))
+    mockPrisma.account.findFirst.mockRejectedValue(new Error('db error'))
     const result = await verifyPasswordById('cuid_abc123', 'secret')
     expect(result).toBe(false)
   })
@@ -407,23 +392,24 @@ describe('deleteUser', () => {
 describe('changePassword', () => {
   it('hashes the new password and updates the user', async () => {
     mockBcrypt.hash.mockResolvedValue('$newhashed')
-    mockPrisma.user.update.mockResolvedValue({
-      ...BASE_USER,
-      passwordHash: '$newhashed'
-    })
+    mockPrisma.account.updateMany.mockResolvedValue({ count: 1 })
 
     const result = await changePassword('cuid_abc123', 'newSecret')
 
     expect(result).toBe(true)
     expect(mockBcrypt.hash).toHaveBeenCalledWith('newSecret', 10)
-    expect(mockPrisma.user.update).toHaveBeenCalledWith({
-      where: { id: 'cuid_abc123' },
-      data: { passwordHash: '$newhashed' }
+    expect(mockPrisma.account.updateMany).toHaveBeenCalledWith({
+      where: { userId: 'cuid_abc123', providerId: 'credential' },
+      data: { password: '$newhashed' }
+    })
+    // Existing sessions signed in with the old password are ended
+    expect(mockPrisma.session.deleteMany).toHaveBeenCalledWith({
+      where: { userId: 'cuid_abc123' }
     })
   })
 
   it('returns false when an error occurs', async () => {
-    mockPrisma.user.update.mockRejectedValue(new Error('not found'))
+    mockPrisma.account.updateMany.mockRejectedValue(new Error('not found'))
     expect(await changePassword('nonexistent', 'pass')).toBe(false)
   })
 })
@@ -433,7 +419,6 @@ const EMAIL_USER_DATA: UserData = {
   id: 'cuid_abc123',
   email: 'user@example.com',
   displayName: 'Alice',
-  passwordHash: '$hashed',
   role: 'Customer',
   jobRole: null,
   lineManagerId: null,
@@ -447,7 +432,6 @@ const NO_EMAIL_USER_DATA: UserData = {
   ...EMAIL_USER_DATA,
   id: 'cuid_noemail',
   email: null,
-  passwordHash: null,
   displayName: 'Bob (no email)',
   lineManagerId: 'cuid_manager'
 }
@@ -724,6 +708,7 @@ describe('updateUserProfile', () => {
 
   it('validates current password before changing password', async () => {
     mockPrisma.user.findUnique.mockResolvedValue(BASE_USER)
+    mockPrisma.account.findFirst.mockResolvedValue({ password: '$hashed' })
     mockBcrypt.compare.mockResolvedValue(false)
 
     const result = await updateUserProfile('cuid_abc123', {
@@ -738,9 +723,9 @@ describe('updateUserProfile', () => {
 
   it('changes password when current password is correct', async () => {
     mockPrisma.user.findUnique.mockResolvedValue(BASE_USER)
+    mockPrisma.account.findFirst.mockResolvedValue({ password: '$hashed' })
     mockBcrypt.compare.mockResolvedValue(true)
     mockBcrypt.hash.mockResolvedValue('$newhashed')
-    mockPrisma.user.update.mockResolvedValue(BASE_USER)
 
     const result = await updateUserProfile('cuid_abc123', {
       currentPassword: 'secret',
@@ -748,10 +733,12 @@ describe('updateUserProfile', () => {
     })
 
     expect(result.success).toBe(true)
-    expect(mockPrisma.user.update).toHaveBeenCalledWith({
-      where: { id: 'cuid_abc123' },
-      data: { passwordHash: '$newhashed' }
+    expect(mockPrisma.account.updateMany).toHaveBeenCalledWith({
+      where: { userId: 'cuid_abc123', providerId: 'credential' },
+      data: { password: '$newhashed' }
     })
+    // Self-service change keeps the current session (no session deletion)
+    expect(mockPrisma.session.deleteMany).not.toHaveBeenCalled()
   })
 
   it('rejects email change when new email is already taken', async () => {

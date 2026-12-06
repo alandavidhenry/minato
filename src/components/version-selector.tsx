@@ -2,7 +2,6 @@
 'use client'
 
 import { Clock, FileUp, Menu } from 'lucide-react'
-import { useSession } from 'next-auth/react'
 import { useState, useEffect } from 'react'
 
 import { Button } from '@/components/ui/button'
@@ -14,6 +13,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { toast } from '@/components/ui/use-toast'
+import { useSession } from '@/lib/auth-client'
 import { parseFileName } from '@/lib/version-manager'
 
 interface VersionSelectorProps {

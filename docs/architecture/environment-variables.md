@@ -5,8 +5,8 @@ Set in `.env.local` for local development. Deployed values come from Terraform a
 ```env
 AZURE_STORAGE_CONNECTION_STRING=
 AZURE_STORAGE_CONTAINER_NAME=documents
-NEXTAUTH_SECRET=
-NEXTAUTH_URL=
+BETTER_AUTH_SECRET=
+BETTER_AUTH_URL=
 DEFAULT_ADMIN_EMAIL=
 AZURE_COMMUNICATION_CONNECTION_STRING=  # Terraform via Key Vault
 ACS_SENDER_ADDRESS=                     # Terraform: DoNotReply@<uuid>.azurecomm.net

@@ -4,10 +4,9 @@
 // fill-and-return flows alike — both start with the assignee reading the
 // shared source document before signing.
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
 
 import { getAssignmentWithTemplate } from '@/lib/assignments'
-import { authOptions } from '@/lib/auth'
+import { getServerSession } from '@/lib/session'
 import { generateSasToken } from '@/lib/storage'
 import { CUSTOMER_ROLES } from '@/types/rbac'
 
@@ -15,7 +14,7 @@ export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getServerSession(authOptions)
+  const session = await getServerSession()
   const roles = session?.user?.roles ?? []
 
   if (!roles.some((r) => CUSTOMER_ROLES.includes(r))) {

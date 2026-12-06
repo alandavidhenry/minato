@@ -9,22 +9,10 @@ export const metadata: Metadata = {
 
 const STORAGE_ITEMS = [
   {
-    name: 'next-auth.session-token',
+    name: 'better-auth.session_token',
     type: 'Cookie (essential)',
     purpose: 'Keeps you signed in to your account.',
-    duration: 'Up to 30 days'
-  },
-  {
-    name: 'next-auth.csrf-token',
-    type: 'Cookie (essential)',
-    purpose: 'Protects sign-in and sign-out from cross-site request forgery.',
-    duration: 'Until you close your browser'
-  },
-  {
-    name: 'next-auth.callback-url',
-    type: 'Cookie (essential)',
-    purpose: 'Returns you to the page you were on after signing in.',
-    duration: 'Until you close your browser'
+    duration: 'Up to 7 days'
   },
   {
     name: 'theme',

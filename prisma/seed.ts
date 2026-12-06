@@ -1,6 +1,8 @@
 // Local dev seed data — populates the database with example companies,
 // users, templates, assignments and completions so the app looks in-use.
 // Safe to re-run against an empty DB; not idempotent against a populated one.
+import { randomUUID } from 'crypto'
+
 import bcrypt from 'bcryptjs'
 import { config } from 'dotenv'
 
@@ -150,7 +152,6 @@ async function main() {
       data: {
         email: `admin@${slugify(def.name)}.example.com`,
         displayName: `${def.name.split(' ')[0]} Admin`,
-        passwordHash,
         role: 'Customer Admin',
         jobRole: def.jobRoles[2],
         tenantId: tenant.id,
@@ -162,7 +163,6 @@ async function main() {
       data: {
         email: `worker1@${slugify(def.name)}.example.com`,
         displayName: `${def.jobRoles[0]} One`,
-        passwordHash,
         role: 'Customer User',
         jobRole: def.jobRoles[0],
         tenantId: tenant.id,
@@ -187,13 +187,25 @@ async function main() {
             data: {
               email: `worker2@${slugify(def.name)}.example.com`,
               displayName: `${def.jobRoles[1]} Two`,
-              passwordHash,
               role: 'Customer User',
               jobRole: def.jobRoles[1],
               tenantId: tenant.id,
               customerCompanyId: company.id
             }
           })
+
+    for (const u of [admin, userA, userB]) {
+      if (!u.email) continue
+      await prisma.account.create({
+        data: {
+          id: randomUUID(),
+          accountId: u.id,
+          providerId: 'credential',
+          userId: u.id,
+          password: passwordHash
+        }
+      })
+    }
 
     const companyUsers = [admin, userA, userB]
 

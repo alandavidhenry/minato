@@ -1,16 +1,15 @@
 // src/app/api/auth/register/route.ts
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
 
 import { enrollUserInMatchingAssignments } from '@/lib/assignments'
-import { authOptions } from '@/lib/auth'
+import { getServerSession } from '@/lib/session'
 import { createUser } from '@/lib/user-database'
 import { ADMIN_ROLES } from '@/types/rbac'
 
 // POST: Register a new user (admin only)
 export async function POST(request: NextRequest) {
   // Check if user is admin (only admins can create users)
-  const session = await getServerSession(authOptions)
+  const session = await getServerSession()
   const roles = session?.user?.roles ?? []
 
   if (!roles.some((r) => ADMIN_ROLES.includes(r))) {

@@ -2,8 +2,8 @@
 
 ## Authentication
 
-- NextAuth v4, Credentials provider, Prisma/Neon users, bcryptjs hashes. Roles go on the JWT and into the session.
-- Config: `src/lib/auth.ts`. Session types: `src/types/next-auth.ts`. Roles: `src/types/rbac.ts`.
+- Better Auth, email and password. Credentials are bcryptjs hashes on the `Account` table (providerId `credential`). Role is a `User` column, read from the session on every request (`src/lib/session.ts`).
+- Config: `src/lib/auth.ts`. Session types: `src/lib/session.ts`. Roles: `src/types/rbac.ts`.
 - `src/proxy.ts` is the Next.js 16 proxy (not `middleware`). It guards `/documents` and `/scan` with auth.
 - Password reset: `PasswordReset` table, tokens expire after 1 hour (`src/lib/password-reset.ts`).
 - Completion re-authentication (P8): `verifyPasswordById` (`src/lib/user-database.ts`) checks the signed-in user's password before `POST /api/customer/assignments/[id]/complete`. Returns 400 with `passwordError: true`. Not required on the public kiosk, since no-email workers have no password.

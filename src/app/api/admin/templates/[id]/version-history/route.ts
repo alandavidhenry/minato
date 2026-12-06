@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
 
-import { authOptions } from '@/lib/auth'
 import { getDocumentTemplateById } from '@/lib/document-templates'
+import { getServerSession } from '@/lib/session'
 import { getTemplateReviews } from '@/lib/template-reviews'
 import { getTemplateVersionHistory } from '@/lib/template-version-history'
 import { getUserById } from '@/lib/user-database'
@@ -10,7 +9,7 @@ import { ADMIN_ROLES } from '@/types/rbac'
 import type { TemplateVersionHistoryEntry } from '@/types/template-version-history'
 
 async function checkAdminPermission() {
-  const session = await getServerSession(authOptions)
+  const session = await getServerSession()
   const roles = session?.user?.roles ?? []
   return roles.some((r) => ADMIN_ROLES.includes(r))
 }

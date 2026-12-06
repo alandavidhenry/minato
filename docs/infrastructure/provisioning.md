@@ -61,7 +61,7 @@ Add federated credentials for `repo:alandavidhenry/minato:environment:Developmen
 **4. GitHub environments** (`Development`, `Production`), under Settings → Environments:
 
 - Secrets: `ARM_CLIENT_ID`, `ARM_TENANT_ID`, `ARM_SUBSCRIPTION_ID`, `DATABASE_URL`, `CRON_SECRET` (`terraform output -raw cron_secret`), `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`.
-- Variables: `AZURE_APP_NAME` (`terraform output app_service_name`), `AZURE_RESOURCE_GROUP` (`terraform output resource_group_name`), `NEXTAUTH_URL` (`https://<app>.azurewebsites.net`).
+- Variables: `AZURE_APP_NAME` (`terraform output app_service_name`), `AZURE_RESOURCE_GROUP` (`terraform output resource_group_name`), `BETTER_AUTH_URL` (`https://<app>.azurewebsites.net`).
 
 **5. Provision via CI:** push to `main` runs `Terraform - CICD` (plan both, apply Development). For Production, push a version tag (`git tag v1.0.0; git push origin v1.0.0`), which runs `Terraform - Prod Deploy`.
 

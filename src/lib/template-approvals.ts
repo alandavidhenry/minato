@@ -309,7 +309,7 @@ export function notifyNewVersionAssignments(
         recipients,
         templateTitle,
         assignment.dueDate,
-        process.env.NEXTAUTH_URL ?? ''
+        process.env.BETTER_AUTH_URL ?? ''
       )
     })
   ).then(() => undefined)

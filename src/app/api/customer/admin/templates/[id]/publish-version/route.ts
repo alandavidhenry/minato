@@ -1,13 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
 
 import { createAssignmentsForNewVersion } from '@/lib/assignments'
-import { authOptions } from '@/lib/auth'
 import {
   getDocumentTemplateById,
   publishNewTemplateVersion
 } from '@/lib/document-templates'
 import { sendAssignmentNotification } from '@/lib/email'
+import { getServerSession } from '@/lib/session'
 import {
   getUserById,
   getUsersByCompany,
@@ -20,7 +19,7 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getServerSession(authOptions)
+  const session = await getServerSession()
   const roles = session?.user?.roles ?? []
 
   if (!roles.includes(UserRole.CUSTOMER_ADMIN)) {
@@ -110,7 +109,7 @@ export async function POST(
           recipients,
           template.title,
           assignment.dueDate,
-          process.env.NEXTAUTH_URL ?? ''
+          process.env.BETTER_AUTH_URL ?? ''
         )
       })
     ).catch((err: unknown) => {

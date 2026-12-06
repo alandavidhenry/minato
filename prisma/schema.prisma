@@ -43,7 +43,6 @@ model User {
   id                 String    @id @default(cuid())
   email              String?   @unique // null for no-email workers who sign off via kiosk
   displayName        String
-  passwordHash       String? // null for no-email workers (no login possible)
   role               String    @default("Customer User")
   jobRole            String? // freeform job role string used for assignment filtering
   lineManagerId      String? // no-email workers point to their manager for email routing
@@ -53,6 +52,9 @@ model User {
   tenantId           String? // null = default single-tenant; required when multi-tenancy is enforced
   customerCompanyId  String? // null for consultancy staff; required for customer-role users
   canReviewTemplates Boolean   @default(false) // staff admin selectable as a reviewer for tenant-library templates
+  emailVerified      Boolean   @default(false) // Better Auth column; not enforced (no verification flow yet)
+  image              String? // Better Auth column; unused
+  updatedAt          DateTime  @updatedAt
 
   tenant                Tenant?                  @relation(fields: [tenantId], references: [id])
   templateChangeReviews TemplateChangeReviewer[]
@@ -60,8 +62,61 @@ model User {
   lineManager           User?                    @relation("LineManagement", fields: [lineManagerId], references: [id])
   directReports         User[]                   @relation("LineManagement")
   passwordReset         PasswordReset?
+  sessions              Session[]
+  accounts              Account[]
   completions           CompletionRecord[]
   userAssignments       Assignment[]             @relation("UserAssignment")
+}
+
+// ---------------------------------------------------------------------------
+// Better Auth (src/lib/auth.ts). Tables follow Better Auth's schema. Credential
+// passwords live in Account (providerId "credential"), not on User.
+// ---------------------------------------------------------------------------
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
 }
 
 // ---------------------------------------------------------------------------

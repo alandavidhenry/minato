@@ -1,7 +1,7 @@
 // src/app/api/shorturl/create/route.ts
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
 
+import { getServerSession } from '@/lib/session'
 import { createShortUrl } from '@/lib/url-shortener'
 
 export async function POST(request: NextRequest) {

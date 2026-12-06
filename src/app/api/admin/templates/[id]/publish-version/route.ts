@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
 
-import { authOptions } from '@/lib/auth'
 import { getDocumentTemplateById } from '@/lib/document-templates'
+import { getServerSession } from '@/lib/session'
 import {
   areEligibleReviewers,
   submitVersionChange
@@ -24,7 +23,7 @@ const VERSION_UPDATE_KEYS = [
 ] as const
 
 async function getAdminSession() {
-  const session = await getServerSession(authOptions)
+  const session = await getServerSession()
   const roles = session?.user?.roles ?? []
   if (!roles.some((r) => ADMIN_ROLES.includes(r))) return null
   return session

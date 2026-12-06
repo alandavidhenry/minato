@@ -1,4 +1,3 @@
-◇ injected env (9) from .env.local // tip: ⌘ enable debugging { debug: true }
 -- CreateTable
 CREATE TABLE "ActivityLog" (
     "id" TEXT NOT NULL,

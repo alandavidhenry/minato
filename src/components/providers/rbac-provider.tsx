@@ -1,8 +1,8 @@
 'use client'
 
-import { useSession } from 'next-auth/react'
 import { createContext, useContext, useMemo } from 'react'
 
+import { useSession } from '@/lib/auth-client'
 import {
   ADMIN_ROLES,
   Permission,
@@ -51,7 +51,7 @@ export function RBACProvider({
       id: session.user.id,
       name: session.user.name,
       email: session.user.email,
-      image: session.user.image,
+      image: null,
       roles: session.user.roles || [UserRole.CUSTOMER_USER]
     }
   }, [session?.user])

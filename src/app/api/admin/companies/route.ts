@@ -1,13 +1,12 @@
 // src/app/api/admin/companies/route.ts
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
 
-import { authOptions } from '@/lib/auth'
 import {
   createCustomerCompany,
   getAllCustomerCompanies
 } from '@/lib/customer-companies'
 import { getFileManager } from '@/lib/file-system'
+import { getServerSession } from '@/lib/session'
 import { ADMIN_ROLES } from '@/types/rbac'
 
 function slugify(name: string): string {
@@ -19,7 +18,7 @@ function slugify(name: string): string {
 }
 
 async function checkAdminPermission() {
-  const session = await getServerSession(authOptions)
+  const session = await getServerSession()
   const roles = session?.user?.roles ?? []
   return roles.some((r) => ADMIN_ROLES.includes(r))
 }
@@ -45,7 +44,7 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
-  const session = await getServerSession(authOptions)
+  const session = await getServerSession()
   const roles = session?.user?.roles ?? []
 
   if (!roles.some((r) => ADMIN_ROLES.includes(r))) {

@@ -1,12 +1,11 @@
 import { NextRequest } from 'next/server'
-import { getServerSession } from 'next-auth'
 
-import { authOptions } from '@/lib/auth'
 import {
   DEFAULT_COMPLETION_RETENTION_YEARS,
   MAX_COMPLETION_RETENTION_YEARS,
   MIN_COMPLETION_RETENTION_YEARS
 } from '@/lib/data-retention'
+import { getServerSession } from '@/lib/session'
 import {
   getAdminTenantId,
   getCompletionRetentionYears,
@@ -15,7 +14,7 @@ import {
 import { ADMIN_ROLES, UserRole } from '@/types/rbac'
 
 export async function GET() {
-  const session = await getServerSession(authOptions)
+  const session = await getServerSession()
   const roles = (session?.user?.roles ?? []) as UserRole[]
   if (!session?.user?.id || !roles.some((r) => ADMIN_ROLES.includes(r))) {
     return Response.json({ error: 'Unauthorized' }, { status: 401 })
@@ -35,7 +34,7 @@ export async function GET() {
 }
 
 export async function PATCH(req: NextRequest) {
-  const session = await getServerSession(authOptions)
+  const session = await getServerSession()
   const roles = (session?.user?.roles ?? []) as UserRole[]
   if (!session?.user?.id || !roles.some((r) => ADMIN_ROLES.includes(r))) {
     return Response.json({ error: 'Unauthorized' }, { status: 401 })

@@ -4,7 +4,6 @@
 import { Loader2, Paperclip, X } from 'lucide-react'
 import dynamic from 'next/dynamic'
 import { useParams, useRouter } from 'next/navigation'
-import { useSession } from 'next-auth/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { FormFieldRenderer } from '@/components/form-field-renderer'
@@ -18,6 +17,7 @@ import { PasswordInput } from '@/components/ui/password-input'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Separator } from '@/components/ui/separator'
 import { toast } from '@/components/ui/use-toast'
+import { useSession } from '@/lib/auth-client'
 import { isFieldVisible } from '@/lib/form-schema-utils'
 import type { ComprehensionQuestionForClient } from '@/types/comprehension-question'
 import type {

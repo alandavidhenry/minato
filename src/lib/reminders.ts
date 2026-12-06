@@ -113,7 +113,6 @@ export async function getAssignmentsNeedingReminders(
         id: u.id,
         email: u.email,
         displayName: u.displayName,
-        passwordHash: null,
         role: '',
         jobRole: u.jobRole,
         lineManagerId: u.lineManagerId,

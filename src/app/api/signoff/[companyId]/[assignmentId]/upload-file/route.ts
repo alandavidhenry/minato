@@ -4,11 +4,10 @@
 // exactly like the kiosk completion POST.
 import { BlobServiceClient } from '@azure/storage-blob'
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
 
 import { getAssignmentWithTemplate } from '@/lib/assignments'
-import { authOptions } from '@/lib/auth'
 import { getCustomerCompanyById } from '@/lib/customer-companies'
+import { getServerSession } from '@/lib/session'
 import { getUserById } from '@/lib/user-database'
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024 // 10MB
@@ -21,7 +20,7 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ companyId: string; assignmentId: string }> }
 ) {
-  const session = await getServerSession(authOptions)
+  const session = await getServerSession()
   if (session) {
     return NextResponse.json(
       { error: 'Kiosk sign-off is not available to authenticated users.' },

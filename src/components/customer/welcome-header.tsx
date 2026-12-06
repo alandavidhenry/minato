@@ -1,8 +1,7 @@
 'use client'
 
-import { useSession } from 'next-auth/react'
-
 import { PageHeader } from '@/components/page-header'
+import { useSession } from '@/lib/auth-client'
 
 interface WelcomeHeaderProps {
   readonly title: string

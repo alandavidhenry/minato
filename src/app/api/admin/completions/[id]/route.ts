@@ -1,8 +1,6 @@
 // src/app/api/admin/completions/[id]/route.ts
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
 
-import { authOptions } from '@/lib/auth'
 import {
   deleteCompletionRecord,
   getCompletionById
@@ -11,6 +9,7 @@ import {
   getRetentionEndDate,
   isWithinRetentionPeriod
 } from '@/lib/data-retention'
+import { getServerSession } from '@/lib/session'
 import { deleteBlob } from '@/lib/storage'
 import {
   getAdminTenantId,
@@ -22,7 +21,7 @@ export async function DELETE(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getServerSession(authOptions)
+  const session = await getServerSession()
   const roles = session?.user?.roles ?? []
 
   if (!roles.some((r) => ADMIN_ROLES.includes(r))) {

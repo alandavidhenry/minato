@@ -1,14 +1,13 @@
 // src/app/api/admin/users/[id]/reset-password/route.ts
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
 
-import { authOptions } from '@/lib/auth'
+import { getServerSession } from '@/lib/session'
 import { changePassword } from '@/lib/user-database'
 import { ADMIN_ROLES } from '@/types/rbac'
 
 // Middleware to check admin permissions
 async function checkAdminPermission() {
-  const session = await getServerSession(authOptions)
+  const session = await getServerSession()
   const roles = session?.user?.roles ?? []
   return roles.some((r) => ADMIN_ROLES.includes(r))
 }

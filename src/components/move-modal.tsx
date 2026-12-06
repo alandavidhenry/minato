@@ -3,7 +3,6 @@
 
 import { Move } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { useSession } from 'next-auth/react'
 import { useEffect, useState, useCallback } from 'react'
 
 import { Button } from '@/components/ui/button'
@@ -23,6 +22,7 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
+import { useSession } from '@/lib/auth-client'
 
 interface MoveModalProps {
   open: boolean

@@ -1,21 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getToken } from 'next-auth/jwt'
 
+import { auth } from '@/lib/auth'
 import { CUSTOMER_ROLES, UserRole } from '@/types/rbac'
 
 const STAFF_ONLY_PATHS = ['/documents', '/scan']
 
 export async function proxy(request: NextRequest) {
-  const token = await getToken({ req: request })
+  const session = await auth.api.getSession({ headers: request.headers })
 
-  if (!token) {
+  if (!session) {
     const url = request.nextUrl.clone()
     url.pathname = '/auth/signin'
     url.searchParams.set('callbackUrl', request.nextUrl.pathname)
     return NextResponse.redirect(url)
   }
 
-  const roles: UserRole[] = (token.roles as UserRole[]) ?? []
+  const roles: UserRole[] = [session.user.role as UserRole]
   const isCustomer = roles.some((r) => CUSTOMER_ROLES.includes(r))
   const isStaffOnlyPath = STAFF_ONLY_PATHS.some((p) =>
     request.nextUrl.pathname.startsWith(p)

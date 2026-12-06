@@ -5,12 +5,10 @@ import { PATCH as reviewersPATCH } from '../admin/settings/template-reviewers/ro
 import { POST as approvePOST } from '../admin/templates/[id]/approve/route'
 import { POST as publishPOST } from '../admin/templates/[id]/publish-version/route'
 
-vi.mock('@/lib/auth', () => ({ authOptions: {} }))
-
 const { mockGetServerSession } = vi.hoisted(() => ({
   mockGetServerSession: vi.fn()
 }))
-vi.mock('next-auth', () => ({ getServerSession: mockGetServerSession }))
+vi.mock('@/lib/session', () => ({ getServerSession: mockGetServerSession }))
 
 const {
   mockGetDocumentTemplateById,

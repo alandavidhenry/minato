@@ -2,7 +2,6 @@
 'use client'
 
 import { FolderPlus } from 'lucide-react'
-import { useSession } from 'next-auth/react'
 import { useState } from 'react'
 
 import { Button } from '@/components/ui/button'
@@ -16,6 +15,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/use-toast'
+import { useSession } from '@/lib/auth-client'
 
 interface CreateFolderModalProps {
   open: boolean

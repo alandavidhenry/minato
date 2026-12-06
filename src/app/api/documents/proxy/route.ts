@@ -1,8 +1,8 @@
 // src/app/api/documents/proxy/route.ts
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
 
 import { logActivity, ActivityType } from '@/lib/activity-logger'
+import { getServerSession } from '@/lib/session'
 
 export async function GET(request: NextRequest) {
   // Check authentication

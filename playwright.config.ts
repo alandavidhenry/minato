@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test'
 
 const port = process.env.PORT ?? '3000'
-// NextAuth signs cookies against NEXTAUTH_URL's origin (usually
+// Better Auth signs cookies against BETTER_AUTH_URL's origin (usually
 // http://localhost:3000 in dev) — using 127.0.0.1 here would mismatch it and
 // silently break sign-in.
 const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? `http://localhost:${port}`

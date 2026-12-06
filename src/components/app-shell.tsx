@@ -3,7 +3,6 @@
 import { Menu, X } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { useSession, signIn, signOut } from 'next-auth/react'
 import { useEffect, useState } from 'react'
 
 import { SidebarNav } from '@/components/app-sidebar'
@@ -20,6 +19,7 @@ import { ThemeToggle } from '@/components/theme-toggle'
 import { Button } from '@/components/ui/button'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { UserMenu } from '@/components/user-menu'
+import { useSession, signOut } from '@/lib/auth-client'
 import { cn } from '@/lib/utils'
 
 // Routes that never get the authenticated app shell (public / kiosk pages).
@@ -78,7 +78,9 @@ function PublicChrome({ children }: { children: React.ReactNode }) {
               Sign Out
             </Button>
           ) : (
-            <Button onClick={() => signIn()}>Sign In</Button>
+            <Button asChild>
+              <Link href='/auth/signin'>Sign In</Link>
+            </Button>
           )}
         </div>
       </header>

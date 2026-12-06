@@ -1,9 +1,8 @@
 // src/app/api/admin/completions/[id]/download/route.ts
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
 
-import { authOptions } from '@/lib/auth'
 import { getCompletionById } from '@/lib/completion-records'
+import { getServerSession } from '@/lib/session'
 import { generateSasToken } from '@/lib/storage'
 import { ADMIN_ROLES } from '@/types/rbac'
 
@@ -11,7 +10,7 @@ export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getServerSession(authOptions)
+  const session = await getServerSession()
   const roles = session?.user?.roles ?? []
 
   if (!roles.some((r) => ADMIN_ROLES.includes(r))) {

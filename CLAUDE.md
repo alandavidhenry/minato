@@ -23,7 +23,7 @@ Document management platform: **Next.js 16 App Router**, **Azure** backend.
 
 - **Neon PostgreSQL via Prisma**: all relational data. Client `src/generated/prisma/`, singleton `src/lib/prisma.ts`.
 - **Azure Blob Storage**: files. **Azure Table Storage**: `activityLogs` only.
-- **NextAuth v4** credentials auth: `src/lib/auth.ts`, roles in `src/types/rbac.ts`.
+- **Better Auth** (email and password, Prisma adapter): `src/lib/auth.ts`. Session helpers `src/lib/session.ts` (server) and `src/lib/auth-client.ts` (client). Roles in `src/types/rbac.ts`.
 - **Azure Communication Services** email (`src/lib/email.ts`). **Gotenberg** for Word→PDF. **Azure AI Foundry** for comprehension-question suggestions.
 
 Patterns:

@@ -4,19 +4,18 @@
 // the company admin reviews/edits the suggestions in edit-template-dialog.tsx
 // and only persists them via the existing Save/Publish flow.
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
 
-import { authOptions } from '@/lib/auth'
 import { generateComprehensionQuestions } from '@/lib/comprehension-question-generation'
 import { getTemplateSourceText } from '@/lib/comprehension-question-source'
 import { getDocumentTemplateById } from '@/lib/document-templates'
+import { getServerSession } from '@/lib/session'
 import { UserRole } from '@/types/rbac'
 
 export async function POST(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getServerSession(authOptions)
+  const session = await getServerSession()
   const roles = session?.user?.roles ?? []
 
   if (!roles.includes(UserRole.CUSTOMER_ADMIN)) {

@@ -6,11 +6,10 @@
 // of the completion on POST /complete; the CompletionRecord isn't created
 // until then, so nothing is persisted to the database here.
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
 
 import { getAssignmentWithTemplate } from '@/lib/assignments'
-import { authOptions } from '@/lib/auth'
 import { uploadSourceDocument } from '@/lib/document-upload'
+import { getServerSession } from '@/lib/session'
 import { generateVersionId } from '@/lib/version-manager'
 import { CUSTOMER_ROLES } from '@/types/rbac'
 
@@ -20,7 +19,7 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getServerSession(authOptions)
+  const session = await getServerSession()
   const roles = session?.user?.roles ?? []
 
   if (!roles.some((r) => CUSTOMER_ROLES.includes(r))) {
