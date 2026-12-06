@@ -33,18 +33,26 @@ async function ensureTenantAdmin(
   }
 
   const passwordHash = await bcrypt.hash(password, 10)
-  await client.query(
-    `INSERT INTO "User" (id, email, "displayName", "passwordHash", role, "canReviewTemplates")
-     VALUES ($1, $2, $3, $4, $5, $6)`,
-    [
-      crypto.randomUUID(),
-      email,
-      displayName,
-      passwordHash,
-      'Tenant Admin',
-      canReviewTemplates
-    ]
-  )
+  const userId = crypto.randomUUID()
+  // Better Auth reads credentials from Account (providerId 'credential',
+  // accountId = user id), so the hash goes there, not on User.
+  await client.query('BEGIN')
+  try {
+    await client.query(
+      `INSERT INTO "User" (id, email, "displayName", role, "canReviewTemplates", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, now())`,
+      [userId, email, displayName, 'Tenant Admin', canReviewTemplates]
+    )
+    await client.query(
+      `INSERT INTO "Account" (id, "accountId", "providerId", "userId", password, "updatedAt")
+       VALUES ($1, $2, 'credential', $2, $3, now())`,
+      [crypto.randomUUID(), userId, passwordHash]
+    )
+    await client.query('COMMIT')
+  } catch (error) {
+    await client.query('ROLLBACK')
+    throw error
+  }
   console.log(`Created admin user "${email}" (${displayName})`)
 }
 
