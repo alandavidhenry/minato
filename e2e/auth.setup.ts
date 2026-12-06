@@ -4,9 +4,11 @@ import {
   ADMIN_STATE,
   CUSTOMER_ADMIN_STATE,
   CUSTOMER_USER_STATE,
+  REVIEWER_STATE,
   adminCredentials,
   customerAdminCredentials,
-  customerUserCredentials
+  customerUserCredentials,
+  reviewerCredentials
 } from './credentials'
 
 async function signIn(
@@ -50,6 +52,16 @@ setup('authenticate as tenant admin', async ({ page }) => {
     page.getByRole('heading', { name: 'Admin Dashboard' })
   ).toBeVisible()
   await page.context().storageState({ path: ADMIN_STATE })
+})
+
+setup('authenticate as template reviewer', async ({ page }) => {
+  await signIn(
+    page,
+    reviewerCredentials.email,
+    reviewerCredentials.password,
+    /\/admin$/
+  )
+  await page.context().storageState({ path: REVIEWER_STATE })
 })
 
 setup('authenticate as customer admin', async ({ page }) => {

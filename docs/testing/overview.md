@@ -23,7 +23,7 @@ npm run test:e2e      # Playwright
 
 Runs against a built, started app with a migrated and seeded DB.
 
-- `auth.setup.ts`: signs in as seeded Tenant Admin, Customer Admin and Customer User. Storage state is reused. Credentials are in `e2e/credentials.ts`.
+- `auth.setup.ts`: signs in as seeded Tenant Admin, template reviewer (a second Tenant Admin, `E2E_REVIEWER_*`), Customer Admin and Customer User. Storage state is reused. Credentials are in `e2e/credentials.ts`.
 - `sign-in.spec.ts`: invalid credentials, unauthenticated redirects for `/customer/**` and `/admin`.
 - `admin.spec.ts`: dashboard KPIs, sidebar navigation, company list.
 - `templates.spec.ts`: create a form template, publish a version, confirm the `v2` badge.

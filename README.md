@@ -206,6 +206,8 @@ npm run dev                                         # or: npm run build && npm r
 E2E_ADMIN_EMAIL=<your_admin_email> E2E_ADMIN_PASSWORD=<password> npm run test:e2e
 ```
 
+The suite also needs a second Tenant Admin to approve template changes, because nobody can approve their own request. Set `E2E_REVIEWER_EMAIL` and `E2E_REVIEWER_PASSWORD` when you run `node scripts/seed-admin.js`; that account is created with template-review rights. The production reset workflow doesn't set them, so no reviewer is created there.
+
 The Customer Admin/User accounts (`E2E_CUSTOMER_ADMIN_EMAIL`/`E2E_CUSTOMER_USER_EMAIL`/`E2E_CUSTOMER_PASSWORD`) default to `prisma/seed.ts`'s deterministic seed values, so they only need overriding if you seeded with a custom `SEED_PASSWORD`. See `e2e/credentials.ts` for the full list of env vars.
 
 In CI (`.github/workflows/playwright.yml`), Postgres and Gotenberg run as service containers, Azurite is started directly (so `--skipApiVersionCheck` can be passed), and the app is built and started before Playwright runs against it — no `.env.local` needed there.

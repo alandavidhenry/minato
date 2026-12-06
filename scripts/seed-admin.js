@@ -4,6 +4,11 @@
 // exists; `npm run db:seed` (prisma/seed.ts) seeds sample companies/
 // templates/assignments on top of it.
 //
+// Optional, for the Playwright suite: when E2E_REVIEWER_EMAIL and
+// E2E_REVIEWER_PASSWORD are both set, a second Tenant Admin is created with
+// canReviewTemplates enabled. The suite needs a reviewer who is not the
+// requesting admin, because nobody can approve their own template change.
+//
 //   node scripts/seed-admin.js <password> "Display Name"
 const crypto = require('node:crypto')
 
@@ -13,6 +18,35 @@ const { Client } = require('pg')
 const { loadEnvLocal } = require('./load-env')
 
 loadEnvLocal()
+
+async function ensureTenantAdmin(
+  client,
+  { email, password, displayName, canReviewTemplates }
+) {
+  const { rows } = await client.query(
+    'SELECT id FROM "User" WHERE email = $1',
+    [email]
+  )
+  if (rows.length > 0) {
+    console.log(`Admin user "${email}" already exists — skipping.`)
+    return
+  }
+
+  const passwordHash = await bcrypt.hash(password, 10)
+  await client.query(
+    `INSERT INTO "User" (id, email, "displayName", "passwordHash", role, "canReviewTemplates")
+     VALUES ($1, $2, $3, $4, $5, $6)`,
+    [
+      crypto.randomUUID(),
+      email,
+      displayName,
+      passwordHash,
+      'Tenant Admin',
+      canReviewTemplates
+    ]
+  )
+  console.log(`Created admin user "${email}" (${displayName})`)
+}
 
 async function main() {
   const [password, displayName] = process.argv.slice(2)
@@ -30,26 +64,36 @@ async function main() {
     process.exit(1)
   }
 
+  const reviewerEmail = process.env.E2E_REVIEWER_EMAIL
+  const reviewerPassword = process.env.E2E_REVIEWER_PASSWORD
+  if (
+    (reviewerEmail && !reviewerPassword) ||
+    (!reviewerEmail && reviewerPassword)
+  ) {
+    console.error(
+      'E2E_REVIEWER_EMAIL and E2E_REVIEWER_PASSWORD must be set together'
+    )
+    process.exit(1)
+  }
+
   const client = new Client({ connectionString })
   await client.connect()
 
   try {
-    const { rows } = await client.query(
-      'SELECT id FROM "User" WHERE email = $1',
-      [email]
-    )
-    if (rows.length > 0) {
-      console.log(`Admin user "${email}" already exists — skipping.`)
-      return
+    await ensureTenantAdmin(client, {
+      email,
+      password,
+      displayName,
+      canReviewTemplates: false
+    })
+    if (reviewerEmail) {
+      await ensureTenantAdmin(client, {
+        email: reviewerEmail,
+        password: reviewerPassword,
+        displayName: 'E2E Reviewer',
+        canReviewTemplates: true
+      })
     }
-
-    const passwordHash = await bcrypt.hash(password, 10)
-    await client.query(
-      `INSERT INTO "User" (id, email, "displayName", "passwordHash", role)
-       VALUES ($1, $2, $3, $4, $5)`,
-      [crypto.randomUUID(), email, displayName, passwordHash, 'Tenant Admin']
-    )
-    console.log(`Created admin user "${email}" (${displayName})`)
   } finally {
     await client.end()
   }

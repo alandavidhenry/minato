@@ -49,6 +49,8 @@ jobs:
       CRON_SECRET: playwright-ci-cron-secret
       E2E_ADMIN_EMAIL: admin@e2e.example.com
       E2E_ADMIN_PASSWORD: playwright-admin-password
+      E2E_REVIEWER_EMAIL: reviewer@e2e.example.com
+      E2E_REVIEWER_PASSWORD: playwright-reviewer-password
 
     steps:
       - name: Checkout code
