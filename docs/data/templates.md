@@ -10,7 +10,7 @@
 - `version Int @default(1)`: incremented on each publish.
 - `ownerCompanyId?`: null = tenant library (consultancy-managed). Set = that company's self-serve template (P17), visible only to that company.
 - `category String @default("General")`: `'COSHH' | 'Fire Safety' | 'First Aid' | 'General' | 'Manual Handling' | 'Other' | 'PPE' | 'Risk Assessment'` (`src/types/document-template.ts`). Editable at any time, and snapshotted into history.
-- `sourceType 'form' | 'upload'` (P19). For upload templates: `uploadMode 'read-only' | 'fill-and-return'`, plus `sourceDocBlobPath` (converted PDF), `sourceDocOriginalBlobPath` (retained Word original, [ADR-010](../adr/010-retain-original-word-file.md)), `sourceDocFileName`.
+- `sourceType 'form' | 'upload'` (P19). For upload templates: `uploadMode 'read-only' | 'fill-and-return'`, plus `sourceDocBlobPath` (converted PDF), `sourceDocOriginalBlobPath` (retained Word original, [ADR-010](../decisions/010-retain-original-word-file.md)), `sourceDocFileName`.
 - Live content changes via a plain Save. The version does not change.
 
 ## Versioning and history

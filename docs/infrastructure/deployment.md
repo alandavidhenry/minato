@@ -25,7 +25,7 @@ Two routes, deliberately split:
 
 ## Gotenberg
 
-`infrastructure/modules/gotenberg/`: an Azure Container App (Consumption, scales to zero) running `gotenberg/gotenberg:8`. Used for Word→PDF. Not VNet-isolated, because the F1 plan has no VNet integration. It is locked down with basic auth. See [ADR-009](../adr/009-gotenberg-container.md).
+`infrastructure/modules/gotenberg/`: an Azure Container App (Consumption, scales to zero) running `gotenberg/gotenberg:8`. Used for Word→PDF. Not VNet-isolated, because the F1 plan has no VNet integration. It is locked down with basic auth. See [ADR-009](../decisions/009-gotenberg-container.md).
 
 ## Reminders workflow
 

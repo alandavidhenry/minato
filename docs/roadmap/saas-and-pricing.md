@@ -4,7 +4,7 @@
 
 None is customer-visible. All of them block a subscription launch.
 
-1. **Multi-tenancy enforcement.** `tenantId` exists but is not enforced. Scope every query, consider Postgres RLS as a backstop, put tenant context in the JWT. The largest and riskiest piece. Cross-tenant access tests on every route. See [ADR-007](../adr/007-multi-tenancy-shared-database.md).
+1. **Multi-tenancy enforcement.** `tenantId` exists but is not enforced. Scope every query, consider Postgres RLS as a backstop, put tenant context in the JWT. The largest and riskiest piece. Cross-tenant access tests on every route. See [ADR-007](../decisions/007-multi-tenancy-shared-database.md).
 2. **Self-serve signup and onboarding wizard.** Create tenant, choose consultancy or single business, seed starter templates, invite users, send a sample assignment.
 3. **Billing (Stripe).** Subscriptions, hosted checkout, customer portal, webhooks → `Tenant.plan` and `subscriptionStatus`, trials, Stripe Tax for UK VAT.
 4. **Entitlements.** `getEntitlements(tenantId)` returns limits and flags. Checked authoritatively in API routes, and in the UI for hiding or upselling. Usage counters: workers, companies, AI calls, SMS, storage.

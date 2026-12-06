@@ -4,7 +4,7 @@ Archive of the "why" behind past decisions. Reference only: read one when the ar
 
 | ADR                                             | Decision                                                               |
 | ----------------------------------------------- | ---------------------------------------------------------------------- |
-| [001](./001-relational-data-postgres.md)        | Relational data in PostgreSQL; Table Storage kept for logs only        |
+| [001](./001-relational-data-postgres.md)        | Relational data in PostgreSQL (activity log later moved here too)      |
 | [002](./002-no-separate-customer-user-model.md) | No separate `CustomerUser` model                                       |
 | [003](./003-five-fixed-roles.md)                | Five fixed roles; tenant scoping deferred                              |
 | [004](./004-electronic-signing-audit-trail.md)  | Electronic signing via audit trail + canvas signature, not third-party |

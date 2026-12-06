@@ -67,7 +67,7 @@ The Client Administrator is responsible for:
 
 - **Framework:** Next.js 16 (App Router, standalone Docker output)
 - **Auth:** NextAuth.js v4 with Credentials provider
-- **Storage:** Azure Blob Storage (files) + Azure Table Storage (activity logs)
+- **Storage:** Azure Blob Storage (files) + PostgreSQL (activity logs)
 - **Database:** Neon PostgreSQL (users, password resets) via Prisma ORM
 - **Email:** Azure Communication Services — managed sending domain, no custom domain required
 - **Styling:** Tailwind CSS v4 (CSS-first OKLCH token layer), Radix UI, `cmdk` command palette — dark theme by default, light available via the toggle
@@ -246,7 +246,7 @@ Modules:
 - `app_service` — App Service plan and web app (Docker)
 - `document_intelligence` — Azure AI Document Intelligence
 - `communication_service` — Azure Communication Services for email
-- `gotenberg` — Azure Container App (Consumption plan) running Gotenberg, converts uploaded Word documents to PDF; locked down with basic auth rather than VNet-isolated, since the App Service Plan is on the Free (F1) SKU (see [ADR-009](docs/adr/009-gotenberg-container.md) for the tradeoff)
+- `gotenberg` — Azure Container App (Consumption plan) running Gotenberg, converts uploaded Word documents to PDF; locked down with basic auth rather than VNet-isolated, since the App Service Plan is on the Free (F1) SKU (see [ADR-009](docs/decisions/009-gotenberg-container.md) for the tradeoff)
 
 Environments are configured in `infrastructure/env/Development/` and `infrastructure/env/Production/`.
 

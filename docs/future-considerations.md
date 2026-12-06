@@ -2,7 +2,7 @@
 
 Open work only: deferred items, known gaps and things to revisit. Built features are not listed here. The code, tests and git history hold them. Last built: **P25**.
 
-Product plan: [roadmap](./roadmap/core-gaps.md). Past decisions: [ADRs](./adr/README.md). Full index: [docs/index.md](./index.md).
+Product plan: [roadmap](./roadmap/core-gaps.md). Past decisions: [ADRs](./decisions/README.md). Full index: [docs/index.md](./index.md).
 
 ## Deferred from built work
 
@@ -12,7 +12,7 @@ Product plan: [roadmap](./roadmap/core-gaps.md). Past decisions: [ADRs](./adr/RE
 
 **P19: upload documents**
 
-- Structured extraction from filled-in documents into a searchable store. Document Intelligence is provisioned (`infrastructure/modules/document_intelligence/`) but unused in app code. See [ADR-006](./adr/006-document-intelligence-deferred.md).
+- Structured extraction from filled-in documents into a searchable store. Document Intelligence is provisioned (`infrastructure/modules/document_intelligence/`) but unused in app code. See [ADR-006](./decisions/006-document-intelligence-deferred.md).
 
 **P23: recurring sign-offs**
 
@@ -48,16 +48,16 @@ Product plan: [roadmap](./roadmap/core-gaps.md). Past decisions: [ADRs](./adr/RE
 - **GDPR right to erasure:** not built. The conflict with retention is in [erasure and open decisions](./data/erasure-and-open-decisions.md). P22 only stops premature deletion of signed records.
 - **Retention:** Azure immutability, per-company retention and container isolation are designed but not built. See [retention and immutability](./data/retention-and-immutability.md).
 - **Privacy policy** (`src/app/privacy/page.tsx`): keep in sync with new personal data or sub-processors. Have it reviewed by someone qualified before external customers.
-- **Certified e-signatures:** confirm with Simon whether any H&S standard needs them, versus the audit trail. See [ADR-004](./adr/004-electronic-signing-audit-trail.md).
+- **Certified e-signatures:** confirm with Simon whether any H&S standard needs them, versus the audit trail. See [ADR-004](./decisions/004-electronic-signing-audit-trail.md).
 
 ## Role model
 
-- Role assignments must be tenant-scoped once multi-tenancy is built ([ADR-003](./adr/003-five-fixed-roles.md), [ADR-007](./adr/007-multi-tenancy-shared-database.md)).
+- Role assignments must be tenant-scoped once multi-tenancy is built ([ADR-003](./decisions/003-five-fixed-roles.md), [ADR-007](./decisions/007-multi-tenancy-shared-database.md)).
 - `Read-only`/`Auditor` role: deferred until a concrete use case.
 
 ## Multi-tenancy
 
-Not built. **Do not build ahead of need.** See [ADR-007](./adr/007-multi-tenancy-shared-database.md).
+Not built. **Do not build ahead of need.** See [ADR-007](./decisions/007-multi-tenancy-shared-database.md).
 
 ## Deployment
 

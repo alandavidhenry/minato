@@ -41,7 +41,7 @@ Version-level policies are set per blob, so different periods per company do not
 
 **App change if needed:** add nullable `CustomerCompany.completionRetentionYears Int?`. Resolve company override → tenant default. The 403 guard already has `customerCompanyId` on the completion.
 
-**Needed now?** Not yet. Clients share one UK legal regime. A cross-jurisdiction need arrives with multi-tenancy ([ADR-007](../adr/007-multi-tenancy-shared-database.md)), which already varies per tenant. Build it only if one consultancy's clients need different periods.
+**Needed now?** Not yet. Clients share one UK legal regime. A cross-jurisdiction need arrives with multi-tenancy ([ADR-007](../decisions/007-multi-tenancy-shared-database.md)), which already varies per tenant. Build it only if one consultancy's clients need different periods.
 
 ## Container per company?
 

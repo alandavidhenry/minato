@@ -4,7 +4,7 @@
 
 - **Neon PostgreSQL + Prisma**: all relational data. Schema `prisma/schema.prisma`, client generated to `src/generated/prisma/`, singleton `src/lib/prisma.ts`, driver `@prisma/adapter-pg`.
 - **Azure Blob Storage**: files, in hierarchical paths. Versions by naming convention. SAS for temporary access (`src/lib/storage.ts`, `src/lib/file-system/`).
-- **Azure Table Storage**: one table, `activityLogs` (audit only), via `@azure/data-tables` (`src/lib/activity-logger.ts`).
+- **Audit log**: `ActivityLog` model in Postgres (append-only, not FK-linked to `User`), written via `src/lib/activity-logger.ts`. The legacy Azure Table `activityLogs` was copied across by `scripts/backfill-activity-logs.ts`.
 
 ## Models
 

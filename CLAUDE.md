@@ -55,7 +55,7 @@ Patterns:
 - After a meaningful change, update only the affected file. Keep docs concise and split by topic.
 - `README.md`: only for user-facing commands, setup or the testing table.
 - Completed items come out of [`docs/future-considerations.md`](docs/future-considerations.md). New gaps go in.
-- ADRs (`docs/adr/`): only for a real "why X over Y" decision.
+- ADRs (`docs/decisions/`): only for a real "why X over Y" decision.
 
 ## Business context
 

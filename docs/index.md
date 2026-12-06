@@ -23,7 +23,7 @@ Read only the file for the area you are changing. Each file is short.
 | Competitor features and automations                                 | [roadmap/market-and-automations.md](./roadmap/market-and-automations.md)         |
 | SaaS prerequisites, pricing, tiers                                  | [roadmap/saas-and-pricing.md](./roadmap/saas-and-pricing.md)                     |
 | Phased plan, open product questions                                 | [roadmap/phases.md](./roadmap/phases.md)                                         |
-| Why a past decision was made                                        | [adr/README.md](./adr/README.md) (reference only)                                |
+| Why a past decision was made                                        | [decisions/README.md](./decisions/README.md) (reference only)                    |
 
 Outside `docs/`: [`README.md`](../README.md) (setup and user-facing commands) and [`CLAUDE.md`](../CLAUDE.md) (rules for working in this repo).
 
@@ -36,4 +36,4 @@ After a meaningful change, update only the file it affects:
 - New test area → `docs/testing/coverage.md`
 - Infra or pipeline → `docs/infrastructure/*`
 - Completed item → remove it from `docs/future-considerations.md`. Add new gaps there too.
-- Real architectural "why X over Y" → a new ADR in `docs/adr/`
+- Real architectural "why X over Y" → a new ADR in `docs/decisions/`

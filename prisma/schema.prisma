@@ -80,6 +80,25 @@ model PasswordReset {
 }
 
 // ---------------------------------------------------------------------------
+// Activity log (audit trail)
+// Append-only. Not foreign-keyed to User so entries survive user deletion.
+// Replaced the Azure Table Storage `activityLogs` table.
+// ---------------------------------------------------------------------------
+
+model ActivityLog {
+  id           String   @id @default(cuid())
+  userId       String
+  userName     String
+  fileName     String
+  activityType String
+  ipAddress    String   @default("")
+  timestamp    DateTime @default(now())
+
+  @@index([userId, timestamp])
+  @@index([timestamp])
+}
+
+// ---------------------------------------------------------------------------
 // Document model
 // templates → assignments → completions
 // ---------------------------------------------------------------------------

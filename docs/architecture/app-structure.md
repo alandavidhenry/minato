@@ -45,5 +45,5 @@ Route notes:
 
 - Path alias `@/*` → `src/*`.
 - `next.config.mjs` sets `output: 'standalone'` for Docker.
-- All activity is logged to Azure Table Storage (`activityLogs`) via `src/lib/activity-logger.ts`.
-- Storage: Blob Storage for files (SAS for temporary access, `src/lib/storage.ts`). Table Storage only for `activityLogs`.
+- All activity is logged to the `ActivityLog` table in Postgres via `src/lib/activity-logger.ts`.
+- Storage: Blob Storage for files (SAS for temporary access, `src/lib/storage.ts`). No Table Storage in use.

@@ -2,7 +2,7 @@
 
 ## Design tokens
 
-- `src/app/globals.css` is the single source of truth: a Tailwind v4 `@theme` block mapping `--color-*` utilities to OKLCH semantic tokens. Palette is Supabase Studio's (near-black canvas, hairline borders, no shadows, 6px radii, `#3ECF8E` brand). See [ADR-012](../adr/012-supabase-style-ui-tokens.md).
+- `src/app/globals.css` is the single source of truth: a Tailwind v4 `@theme` block mapping `--color-*` utilities to OKLCH semantic tokens. Palette is Supabase Studio's (near-black canvas, hairline borders, no shadows, 6px radii, `#3ECF8E` brand). See [ADR-012](../decisions/012-supabase-style-ui-tokens.md).
 - Extra tokens beyond shadcn: `--success`, `--warning`, `--info` (+ `-foreground`), `--brand`, `--brand-tint`, `--brand-border`, `--border-strong`, `--field`, `--scrim`, `--sidebar*`.
 - **Never hardcode palette classes.** `bg-white` is allowed in two places only: the signature canvas (embedded in PDF) and the QR code (must scan).
 - **Dark is default.** Dark values on `:root`, `.light` overrides. A blocking inline script in `src/app/layout.tsx` applies the stored class before paint.
