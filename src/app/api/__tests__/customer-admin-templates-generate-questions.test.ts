@@ -7,12 +7,10 @@ import { POST as generateQuestions } from '../customer/admin/templates/[id]/gene
 // Module mocks
 // ---------------------------------------------------------------------------
 
-vi.mock('@/lib/auth', () => ({ authOptions: {} }))
-
 const { mockGetServerSession } = vi.hoisted(() => ({
   mockGetServerSession: vi.fn()
 }))
-vi.mock('next-auth', () => ({ getServerSession: mockGetServerSession }))
+vi.mock('@/lib/session', () => ({ getServerSession: mockGetServerSession }))
 
 const { mockGetById } = vi.hoisted(() => ({
   mockGetById: vi.fn()

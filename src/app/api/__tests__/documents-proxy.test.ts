@@ -3,12 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { GET as proxyDocument } from '../documents/proxy/route'
 
-vi.mock('@/lib/auth', () => ({ authOptions: {} }))
-
 const { mockGetServerSession } = vi.hoisted(() => ({
   mockGetServerSession: vi.fn()
 }))
-vi.mock('next-auth', () => ({ getServerSession: mockGetServerSession }))
+vi.mock('@/lib/session', () => ({ getServerSession: mockGetServerSession }))
 
 vi.mock('@/lib/activity-logger', () => ({
   logActivity: vi.fn(),

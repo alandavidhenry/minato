@@ -2,7 +2,6 @@
 'use client'
 
 import { useSearchParams } from 'next/navigation'
-import { signIn } from 'next-auth/react'
 import { useState, Suspense } from 'react'
 
 import { Button } from '@/components/ui/button'
@@ -16,6 +15,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { PasswordInput } from '@/components/ui/password-input'
+import { signInWithEmail } from '@/lib/auth-client'
 
 function SignInContent() {
   const searchParams = useSearchParams()
@@ -31,16 +31,11 @@ function SignInContent() {
     setError('')
 
     try {
-      const result = await signIn('credentials', {
-        email,
-        password,
-        redirect: false,
-        callbackUrl
-      })
+      const result = await signInWithEmail(email, password)
 
-      if (result?.error) {
+      if (result.error) {
         setError('Invalid email or password')
-      } else if (result?.ok) {
+      } else {
         window.location.href = callbackUrl
       }
     } catch {

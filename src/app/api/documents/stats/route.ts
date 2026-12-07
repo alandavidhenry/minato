@@ -1,14 +1,13 @@
 // src/app/api/documents/stats/route.ts
 import { BlobServiceClient } from '@azure/storage-blob'
 import { NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
 
-import { authOptions } from '@/lib/auth'
+import { getServerSession } from '@/lib/session'
 import { parseFileName } from '@/lib/version-manager'
 
 export async function GET() {
   // Check authentication
-  const session = await getServerSession(authOptions)
+  const session = await getServerSession()
   if (!session) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }

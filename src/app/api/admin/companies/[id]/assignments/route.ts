@@ -1,6 +1,5 @@
 // src/app/api/admin/companies/[id]/assignments/route.ts
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
 
 import {
   createAssignment,
@@ -9,10 +8,10 @@ import {
   getAssignmentByTemplateAndUser,
   getAssignmentsForCompany
 } from '@/lib/assignments'
-import { authOptions } from '@/lib/auth'
 import { isValidRecurrenceMonths } from '@/lib/completion-validity'
 import { getDocumentTemplateById } from '@/lib/document-templates'
 import { sendAssignmentNotification } from '@/lib/email'
+import { getServerSession } from '@/lib/session'
 import {
   getUserById,
   getUsersByCompany,
@@ -21,7 +20,7 @@ import {
 import { ADMIN_ROLES } from '@/types/rbac'
 
 async function checkAdminPermission() {
-  const session = await getServerSession(authOptions)
+  const session = await getServerSession()
   const roles = session?.user?.roles ?? []
   return roles.some((r) => ADMIN_ROLES.includes(r))
 }
@@ -103,6 +102,15 @@ export async function POST(
     if (!template) {
       return NextResponse.json({ error: 'Template not found' }, { status: 400 })
     }
+    if (template.approvalStatus === 'pending-review') {
+      return NextResponse.json(
+        {
+          error:
+            'This template must be approved by a reviewer before it can be assigned'
+        },
+        { status: 409 }
+      )
+    }
     const currentVersion = template.version
 
     if (userId) {
@@ -178,7 +186,7 @@ export async function POST(
           recipients,
           template.title,
           assignment.dueDate,
-          process.env.NEXTAUTH_URL ?? ''
+          process.env.BETTER_AUTH_URL ?? ''
         )
       })
       .catch((err: unknown) => {

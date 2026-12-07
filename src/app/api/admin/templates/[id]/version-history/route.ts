@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
 
-import { authOptions } from '@/lib/auth'
 import { getDocumentTemplateById } from '@/lib/document-templates'
+import { getServerSession } from '@/lib/session'
 import { getTemplateReviews } from '@/lib/template-reviews'
 import { getTemplateVersionHistory } from '@/lib/template-version-history'
 import { getUserById } from '@/lib/user-database'
@@ -10,7 +9,7 @@ import { ADMIN_ROLES } from '@/types/rbac'
 import type { TemplateVersionHistoryEntry } from '@/types/template-version-history'
 
 async function checkAdminPermission() {
-  const session = await getServerSession(authOptions)
+  const session = await getServerSession()
   const roles = session?.user?.roles ?? []
   return roles.some((r) => ADMIN_ROLES.includes(r))
 }
@@ -58,7 +57,7 @@ export async function GET(
       id: `current-${template.id}`,
       templateId: template.id,
       version: template.version,
-      changeReason: null,
+      changeReason: template.changeReason,
       snapshot: {
         title: template.title,
         description: template.description,
@@ -68,6 +67,7 @@ export async function GET(
       publishedAt: template.updatedAt,
       publishedBy: null,
       publishedByName: null,
+      savedEdit: false,
       isCurrent: true
     }
 
@@ -82,11 +82,16 @@ export async function GET(
       publishedByName: h.publishedBy
         ? (authorNames.get(h.publishedBy) ?? null)
         : null,
+      savedEdit: h.savedEdit,
       isCurrent: false
     }))
 
+    // Newest version first. Saved edits share a version number, so within a
+    // version the most recent change comes first.
     const entries = [currentEntry, ...historyEntries].sort(
-      (a, b) => b.version - a.version
+      (a, b) =>
+        b.version - a.version ||
+        new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime()
     )
 
     const reviews = reviewRows.map((r) => ({

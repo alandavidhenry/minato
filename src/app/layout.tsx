@@ -4,7 +4,6 @@ import { Plus_Jakarta_Sans, Source_Code_Pro } from 'next/font/google'
 import { AppShell } from '@/components/app-shell'
 import { BreadcrumbProvider } from '@/components/providers/breadcrumb-provider'
 import { RBACProvider } from '@/components/providers/rbac-provider'
-import { AuthProvider } from '@/components/providers/session-provider'
 import { ThemeProvider } from '@/components/providers/theme-provider'
 import { Toaster } from '@/components/ui/toaster'
 
@@ -59,14 +58,12 @@ export default function RootLayout({
         className={`${plusJakartaSans.variable} ${sourceCodePro.variable} font-sans`}
       >
         <ThemeProvider>
-          <AuthProvider>
-            <RBACProvider>
-              <BreadcrumbProvider>
-                <AppShell>{children}</AppShell>
-              </BreadcrumbProvider>
-              <Toaster />
-            </RBACProvider>
-          </AuthProvider>
+          <RBACProvider>
+            <BreadcrumbProvider>
+              <AppShell>{children}</AppShell>
+            </BreadcrumbProvider>
+            <Toaster />
+          </RBACProvider>
         </ThemeProvider>
       </body>
     </html>

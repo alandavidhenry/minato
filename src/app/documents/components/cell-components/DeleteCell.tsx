@@ -1,12 +1,12 @@
 'use client'
 
 import { Trash2 } from 'lucide-react'
-import { useSession } from 'next-auth/react'
 import { useState } from 'react'
 
 import { DeleteConfirmationModal } from '@/components/delete-confirmation-modal'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/use-toast'
+import { useSession } from '@/lib/auth-client'
 
 interface DeleteCellProps {
   readonly name: string

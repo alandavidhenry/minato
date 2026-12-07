@@ -56,8 +56,8 @@ export function TemplateVersionHistory({
         setEntries(fetchedEntries)
         setReviews(data.reviews ?? [])
         if (fetchedEntries.length >= 2) {
-          setCompareAfter(String(fetchedEntries[0].version))
-          setCompareBefore(String(fetchedEntries[1].version))
+          setCompareAfter(fetchedEntries[0].id)
+          setCompareBefore(fetchedEntries[1].id)
         }
       } catch {
         setEntries([])
@@ -85,8 +85,9 @@ export function TemplateVersionHistory({
     )
   }
 
-  const beforeEntry = entries.find((e) => String(e.version) === compareBefore)
-  const afterEntry = entries.find((e) => String(e.version) === compareAfter)
+  // Keyed by entry id: saved edits share a version number with the next publish
+  const beforeEntry = entries.find((e) => e.id === compareBefore)
+  const afterEntry = entries.find((e) => e.id === compareAfter)
   const diff =
     beforeEntry && afterEntry
       ? diffTemplateSnapshots(beforeEntry.snapshot, afterEntry.snapshot)
@@ -105,6 +106,7 @@ export function TemplateVersionHistory({
                 {entry.isCurrent && (
                   <span className='text-xs text-muted-foreground'>Current</span>
                 )}
+                {entry.savedEdit && <Badge variant='outline'>Saved edit</Badge>}
                 <span className='text-xs text-muted-foreground'>
                   {new Date(entry.publishedAt).toLocaleDateString()}
                 </span>
@@ -183,26 +185,28 @@ export function TemplateVersionHistory({
           <p className='text-sm font-medium'>Compare versions</p>
           <div className='flex flex-wrap items-center gap-2'>
             <Select value={compareBefore} onValueChange={setCompareBefore}>
-              <SelectTrigger className='w-24'>
+              <SelectTrigger className='w-48'>
                 <SelectValue placeholder='From' />
               </SelectTrigger>
               <SelectContent>
                 {entries.map((e) => (
-                  <SelectItem key={e.id} value={String(e.version)}>
+                  <SelectItem key={e.id} value={e.id}>
                     v{e.version}
+                    {e.savedEdit ? ' (saved edit)' : ''}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
             <span className='text-muted-foreground'>vs</span>
             <Select value={compareAfter} onValueChange={setCompareAfter}>
-              <SelectTrigger className='w-24'>
+              <SelectTrigger className='w-48'>
                 <SelectValue placeholder='To' />
               </SelectTrigger>
               <SelectContent>
                 {entries.map((e) => (
-                  <SelectItem key={e.id} value={String(e.version)}>
+                  <SelectItem key={e.id} value={e.id}>
                     v{e.version}
+                    {e.savedEdit ? ' (saved edit)' : ''}
                   </SelectItem>
                 ))}
               </SelectContent>

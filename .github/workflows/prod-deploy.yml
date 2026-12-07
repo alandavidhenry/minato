@@ -18,6 +18,9 @@ jobs:
   e2e:
     name: Playwright E2E
     uses: ./.github/workflows/playwright.yml
+    with:
+      environment: Production
+    secrets: inherit
 
   setup:
     name: Extract Version

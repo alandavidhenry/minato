@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
 
 import {
   createAssignment,
@@ -7,15 +6,15 @@ import {
   getAssignmentByTemplateAndCompany,
   getAssignmentsForCompany
 } from '@/lib/assignments'
-import { authOptions } from '@/lib/auth'
 import { isValidRecurrenceMonths } from '@/lib/completion-validity'
 import { getDocumentTemplateById } from '@/lib/document-templates'
 import { sendAssignmentNotification } from '@/lib/email'
+import { getServerSession } from '@/lib/session'
 import { getUsersByCompany, resolveEmailRecipients } from '@/lib/user-database'
 import { UserRole } from '@/types/rbac'
 
 export async function GET() {
-  const session = await getServerSession(authOptions)
+  const session = await getServerSession()
   const roles = session?.user?.roles ?? []
 
   if (!roles.includes(UserRole.CUSTOMER_ADMIN)) {
@@ -40,7 +39,7 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
-  const session = await getServerSession(authOptions)
+  const session = await getServerSession()
   const roles = session?.user?.roles ?? []
 
   if (!roles.includes(UserRole.CUSTOMER_ADMIN)) {
@@ -144,7 +143,7 @@ export async function POST(request: NextRequest) {
           recipients,
           template.title,
           assignment.dueDate,
-          process.env.NEXTAUTH_URL ?? ''
+          process.env.BETTER_AUTH_URL ?? ''
         )
       })
       .catch((err: unknown) => {

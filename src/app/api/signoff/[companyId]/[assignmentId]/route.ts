@@ -4,10 +4,8 @@
 // completion exactly like the authenticated customer flow.
 import { BlobServiceClient } from '@azure/storage-blob'
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
 
 import { getAssignmentWithTemplate } from '@/lib/assignments'
-import { authOptions } from '@/lib/auth'
 import {
   createCompletionRecord,
   updateCompletionBlobPath
@@ -20,6 +18,7 @@ import {
   getVisibleFormData
 } from '@/lib/form-validation'
 import { generateCompletionPDF } from '@/lib/pdf/completion-pdf'
+import { getServerSession } from '@/lib/session'
 import { isValidSignatureDataUrl } from '@/lib/signature'
 import { getUserById } from '@/lib/user-database'
 import { generateVersionId } from '@/lib/version-manager'
@@ -79,7 +78,7 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ companyId: string; assignmentId: string }> }
 ) {
-  const session = await getServerSession(authOptions)
+  const session = await getServerSession()
   if (session) {
     return NextResponse.json(
       { error: 'Kiosk sign-off is not available to authenticated users.' },

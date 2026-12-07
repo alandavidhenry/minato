@@ -1,8 +1,8 @@
 // src/app/api/folders/route.ts
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
 
 import { getFileManager } from '@/lib/file-system'
+import { getServerSession } from '@/lib/session'
 
 export async function GET(request: NextRequest) {
   // Check authentication

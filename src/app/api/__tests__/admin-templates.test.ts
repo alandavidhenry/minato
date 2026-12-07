@@ -16,12 +16,10 @@ import {
 // Module mocks
 // ---------------------------------------------------------------------------
 
-vi.mock('@/lib/auth', () => ({ authOptions: {} }))
-
 const { mockGetServerSession } = vi.hoisted(() => ({
   mockGetServerSession: vi.fn()
 }))
-vi.mock('next-auth', () => ({ getServerSession: mockGetServerSession }))
+vi.mock('@/lib/session', () => ({ getServerSession: mockGetServerSession }))
 
 const {
   mockGetAll,
@@ -84,6 +82,19 @@ vi.mock('@/lib/email', () => ({
 // Helpers
 // ---------------------------------------------------------------------------
 
+const { mockAreEligibleReviewers, mockSubmitVersionChange } = vi.hoisted(
+  () => ({
+    mockAreEligibleReviewers: vi.fn(),
+    mockSubmitVersionChange: vi.fn()
+  })
+)
+
+vi.mock('@/lib/template-approvals', () => ({
+  areEligibleReviewers: mockAreEligibleReviewers,
+  submitVersionChange: mockSubmitVersionChange,
+  notifyNewVersionAssignments: vi.fn()
+}))
+
 const ADMIN_SESSION = { user: { id: 'admin_1', roles: ['Tenant Admin'] } }
 const NON_ADMIN_SESSION = { user: { roles: ['Customer User'] } }
 
@@ -114,6 +125,7 @@ function params(id: string) {
 beforeEach(() => {
   vi.clearAllMocks()
   mockGetAll.mockResolvedValue([])
+  mockAreEligibleReviewers.mockResolvedValue(true)
   mockCreate.mockResolvedValue(BASE_TEMPLATE)
   mockGetById.mockResolvedValue(null)
   mockUpdate.mockResolvedValue(true)
@@ -179,6 +191,7 @@ describe('POST /api/admin/templates', () => {
     mockGetServerSession.mockResolvedValue(ADMIN_SESSION)
     const req = jsonRequest('http://localhost/api/admin/templates', 'POST', {
       title: 'Checklist',
+      reviewerIds: ['reviewer_1'],
       reviewPeriodMonths: 0
     })
     const res = await createTemplate(req)
@@ -190,6 +203,7 @@ describe('POST /api/admin/templates', () => {
     mockGetServerSession.mockResolvedValue(ADMIN_SESSION)
     const req = jsonRequest('http://localhost/api/admin/templates', 'POST', {
       title: 'Checklist',
+      reviewerIds: ['reviewer_1'],
       reviewPeriodMonths: 6
     })
     const res = await createTemplate(req)
@@ -202,7 +216,8 @@ describe('POST /api/admin/templates', () => {
   it('returns 200 with new template', async () => {
     mockGetServerSession.mockResolvedValue(ADMIN_SESSION)
     const req = jsonRequest('http://localhost/api/admin/templates', 'POST', {
-      title: 'Farmyard Safety Checklist'
+      title: 'Farmyard Safety Checklist',
+      reviewerIds: ['reviewer_1']
     })
     const res = await createTemplate(req)
     expect(res.status).toBe(200)
@@ -213,6 +228,7 @@ describe('POST /api/admin/templates', () => {
     mockGetServerSession.mockResolvedValue(ADMIN_SESSION)
     const req = jsonRequest('http://localhost/api/admin/templates', 'POST', {
       title: 'Fire Safety Policy',
+      reviewerIds: ['reviewer_1'],
       sourceType: 'upload',
       uploadMode: 'read-only',
       sourceDocBlobPath: 'template-uploads/v1/source.pdf',
@@ -236,6 +252,7 @@ describe('POST /api/admin/templates', () => {
     mockGetServerSession.mockResolvedValue(ADMIN_SESSION)
     const req = jsonRequest('http://localhost/api/admin/templates', 'POST', {
       title: 'COSHH Assessment',
+      reviewerIds: ['reviewer_1'],
       category: 'COSHH'
     })
     const res = await createTemplate(req)
@@ -339,9 +356,11 @@ describe('PATCH /api/admin/templates/[id]', () => {
     )
     const res = await updateTemplate(req, params('template_123'))
     expect(res.status).toBe(200)
-    expect(mockUpdate).toHaveBeenCalledWith('template_123', {
-      formSchema: schema
-    })
+    expect(mockUpdate).toHaveBeenCalledWith(
+      'template_123',
+      { formSchema: schema },
+      'admin_1'
+    )
   })
 
   it('returns 200 when saving comprehension questions', async () => {
@@ -360,7 +379,11 @@ describe('PATCH /api/admin/templates/[id]', () => {
     )
     const res = await updateTemplate(req, params('template_123'))
     expect(res.status).toBe(200)
-    expect(mockUpdate).toHaveBeenCalledWith('template_123', { questions })
+    expect(mockUpdate).toHaveBeenCalledWith(
+      'template_123',
+      { questions },
+      'admin_1'
+    )
   })
 })
 
@@ -410,166 +433,163 @@ describe('DELETE /api/admin/templates/[id]', () => {
 // ---------------------------------------------------------------------------
 
 describe('POST /api/admin/templates/[id]/publish-version', () => {
+  const url =
+    'http://localhost/api/admin/templates/template_123/publish-version'
+
+  beforeEach(() => {
+    mockGetServerSession.mockResolvedValue(ADMIN_SESSION)
+    mockGetById.mockResolvedValue({
+      ...BASE_TEMPLATE,
+      approvalStatus: 'approved'
+    })
+    mockAreEligibleReviewers.mockResolvedValue(true)
+    mockSubmitVersionChange.mockResolvedValue('submitted')
+  })
+
   it('returns 403 when not admin', async () => {
     mockGetServerSession.mockResolvedValue(null)
-    const req = new NextRequest(
-      'http://localhost/api/admin/templates/template_123/publish-version',
-      { method: 'POST' }
-    )
-    const res = await publishVersion(req, params('template_123'))
-    expect(res.status).toBe(403)
+    const req = jsonRequest(url, 'POST', {
+      changeReason: 'x',
+      reviewerIds: ['r1']
+    })
+    expect((await publishVersion(req, params('template_123'))).status).toBe(403)
   })
 
-  it('returns 404 when template does not exist', async () => {
-    mockGetServerSession.mockResolvedValue(ADMIN_SESSION)
+  it('returns 404 when the template does not exist', async () => {
     mockGetById.mockResolvedValue(null)
-    const req = new NextRequest(
-      'http://localhost/api/admin/templates/missing/publish-version',
-      { method: 'POST' }
-    )
-    const res = await publishVersion(req, params('missing'))
-    expect(res.status).toBe(404)
+    const req = jsonRequest(url, 'POST', {
+      changeReason: 'x',
+      reviewerIds: ['r1']
+    })
+    expect((await publishVersion(req, params('template_123'))).status).toBe(404)
   })
 
-  it('returns 400 when changeReason is missing', async () => {
-    mockGetServerSession.mockResolvedValue(ADMIN_SESSION)
-    mockGetById.mockResolvedValue(BASE_TEMPLATE)
+  it('requires a change reason', async () => {
+    const req = jsonRequest(url, 'POST', { reviewerIds: ['r1'] })
+    expect((await publishVersion(req, params('template_123'))).status).toBe(400)
+    expect(mockSubmitVersionChange).not.toHaveBeenCalled()
+  })
 
-    const req = jsonRequest(
-      'http://localhost/api/admin/templates/template_123/publish-version',
-      'POST',
-      {}
-    )
+  it('requires at least one reviewer', async () => {
+    const req = jsonRequest(url, 'POST', { changeReason: 'Update' })
     const res = await publishVersion(req, params('template_123'))
     expect(res.status).toBe(400)
-    expect((await res.json()).error).toMatch(/reason/i)
+    expect(mockSubmitVersionChange).not.toHaveBeenCalled()
+  })
+
+  it('rejects reviewers who are not eligible', async () => {
+    mockAreEligibleReviewers.mockResolvedValue(false)
+    const req = jsonRequest(url, 'POST', {
+      changeReason: 'Update',
+      reviewerIds: ['r1']
+    })
+    expect((await publishVersion(req, params('template_123'))).status).toBe(400)
+    expect(mockSubmitVersionChange).not.toHaveBeenCalled()
+  })
+
+  it('refuses while a change is already awaiting review', async () => {
+    mockGetById.mockResolvedValue({
+      ...BASE_TEMPLATE,
+      approvalStatus: 'pending-review'
+    })
+    const req = jsonRequest(url, 'POST', {
+      changeReason: 'Update',
+      reviewerIds: ['r1']
+    })
+    expect((await publishVersion(req, params('template_123'))).status).toBe(409)
+    expect(mockSubmitVersionChange).not.toHaveBeenCalled()
+  })
+
+  it('queues the change for review (202) and never publishes directly', async () => {
+    const req = jsonRequest(url, 'POST', {
+      changeReason: 'Update hazards',
+      reviewerIds: ['r1', 'r2'],
+      title: 'New title',
+      category: 'Fire Safety',
+      notAContentField: 'ignored'
+    })
+    const res = await publishVersion(req, params('template_123'))
+    expect(res.status).toBe(202)
+    expect(await res.json()).toMatchObject({
+      pendingApproval: true,
+      previousVersion: 1
+    })
+    expect(mockSubmitVersionChange).toHaveBeenCalledWith({
+      templateId: 'template_123',
+      payload: {
+        changeReason: 'Update hazards',
+        updates: { title: 'New title', category: 'Fire Safety' }
+      },
+      reviewerIds: ['r1', 'r2'],
+      requestedById: 'admin_1'
+    })
     expect(mockPublishNewVersion).not.toHaveBeenCalled()
+    expect(mockCreateAssignmentsForNewVersion).not.toHaveBeenCalled()
   })
 
-  it('returns 400 when changeReason is blank', async () => {
-    mockGetServerSession.mockResolvedValue(ADMIN_SESSION)
-    mockGetById.mockResolvedValue(BASE_TEMPLATE)
+  it('carries replacement source doc fields in the queued change', async () => {
+    const req = jsonRequest(url, 'POST', {
+      changeReason: 'New file',
+      reviewerIds: ['r1'],
+      sourceDocBlobPath: 'docs/new.pdf',
+      sourceDocOriginalBlobPath: 'docs/new.docx',
+      sourceDocFileName: 'new.docx'
+    })
+    expect((await publishVersion(req, params('template_123'))).status).toBe(202)
+    expect(mockSubmitVersionChange.mock.calls[0][0].payload.updates).toEqual({
+      sourceDocBlobPath: 'docs/new.pdf',
+      sourceDocOriginalBlobPath: 'docs/new.docx',
+      sourceDocFileName: 'new.docx'
+    })
+  })
 
-    const req = jsonRequest(
-      'http://localhost/api/admin/templates/template_123/publish-version',
-      'POST',
-      { changeReason: '   ' }
+  it('returns 500 when the change cannot be saved', async () => {
+    mockSubmitVersionChange.mockResolvedValue('failed')
+    const req = jsonRequest(url, 'POST', {
+      changeReason: 'Update',
+      reviewerIds: ['r1']
+    })
+    expect((await publishVersion(req, params('template_123'))).status).toBe(500)
+  })
+})
+
+describe('POST /api/admin/templates (reviewers)', () => {
+  const url = 'http://localhost/api/admin/templates'
+
+  beforeEach(() => {
+    mockGetServerSession.mockResolvedValue(ADMIN_SESSION)
+    mockAreEligibleReviewers.mockResolvedValue(true)
+  })
+
+  it('requires at least one reviewer', async () => {
+    const res = await createTemplate(
+      jsonRequest(url, 'POST', { title: 'Checklist' })
     )
-    const res = await publishVersion(req, params('template_123'))
     expect(res.status).toBe(400)
+    expect(mockCreate).not.toHaveBeenCalled()
   })
 
-  it('returns 200 with new version and assignments created', async () => {
-    mockGetServerSession.mockResolvedValue(ADMIN_SESSION)
-    mockGetById.mockResolvedValue(BASE_TEMPLATE)
-    const v2Template = { ...BASE_TEMPLATE, version: 2 }
-    mockPublishNewVersion.mockResolvedValue(v2Template)
-    mockCreateAssignmentsForNewVersion.mockResolvedValue([
-      {
-        id: 'a1',
-        templateId: 'template_123',
-        customerCompanyId: 'company_123',
-        userId: null,
-        dueDate: null,
-        targetJobRoles: null,
-        templateVersion: 2,
-        createdAt: '2024-01-01T00:00:00.000Z'
-      }
-    ])
-
-    const req = jsonRequest(
-      'http://localhost/api/admin/templates/template_123/publish-version',
-      'POST',
-      { changeReason: 'New COSHH regulation April 2026' }
+  it('rejects ineligible reviewers', async () => {
+    mockAreEligibleReviewers.mockResolvedValue(false)
+    const res = await createTemplate(
+      jsonRequest(url, 'POST', { title: 'Checklist', reviewerIds: ['r1'] })
     )
-    const res = await publishVersion(req, params('template_123'))
-    expect(res.status).toBe(200)
-    const body = await res.json()
-    expect(body.newVersion).toBe(2)
-    expect(body.previousVersion).toBe(1)
-    expect(body.assignmentsCreated).toBe(1)
-    expect(mockPublishNewVersion).toHaveBeenCalledWith(
-      'template_123',
-      expect.objectContaining({
-        changeReason: 'New COSHH regulation April 2026',
-        publishedBy: 'admin_1'
+    expect(res.status).toBe(400)
+    expect(mockCreate).not.toHaveBeenCalled()
+  })
+
+  it('creates the template with its reviewers and the creator as requester', async () => {
+    const res = await createTemplate(
+      jsonRequest(url, 'POST', {
+        title: 'Checklist',
+        reviewerIds: ['r1', 'r2']
       })
     )
-  })
-
-  it('publishes with no existing assignments (assignmentsCreated = 0)', async () => {
-    mockGetServerSession.mockResolvedValue(ADMIN_SESSION)
-    mockGetById.mockResolvedValue(BASE_TEMPLATE)
-    mockPublishNewVersion.mockResolvedValue({ ...BASE_TEMPLATE, version: 2 })
-    mockCreateAssignmentsForNewVersion.mockResolvedValue([])
-
-    const req = jsonRequest(
-      'http://localhost/api/admin/templates/template_123/publish-version',
-      'POST',
-      { changeReason: 'New COSHH regulation April 2026' }
-    )
-    const res = await publishVersion(req, params('template_123'))
     expect(res.status).toBe(200)
-    const body = await res.json()
-    expect(body.assignmentsCreated).toBe(0)
-  })
-
-  it('returns 500 when publishNewTemplateVersion fails', async () => {
-    mockGetServerSession.mockResolvedValue(ADMIN_SESSION)
-    mockGetById.mockResolvedValue(BASE_TEMPLATE)
-    mockPublishNewVersion.mockResolvedValue(null)
-
-    const req = jsonRequest(
-      'http://localhost/api/admin/templates/template_123/publish-version',
-      'POST',
-      { changeReason: 'New COSHH regulation April 2026' }
-    )
-    const res = await publishVersion(req, params('template_123'))
-    expect(res.status).toBe(500)
-  })
-
-  it('passes through a category update', async () => {
-    mockGetServerSession.mockResolvedValue(ADMIN_SESSION)
-    mockGetById.mockResolvedValue(BASE_TEMPLATE)
-    mockPublishNewVersion.mockResolvedValue({ ...BASE_TEMPLATE, version: 2 })
-    mockCreateAssignmentsForNewVersion.mockResolvedValue([])
-
-    const req = jsonRequest(
-      'http://localhost/api/admin/templates/template_123/publish-version',
-      'POST',
-      { changeReason: 'Reclassified as COSHH', category: 'COSHH' }
-    )
-    const res = await publishVersion(req, params('template_123'))
-    expect(res.status).toBe(200)
-    expect(mockPublishNewVersion).toHaveBeenCalledWith(
-      'template_123',
-      expect.objectContaining({ category: 'COSHH' })
-    )
-  })
-
-  it('passes through replacement source doc fields', async () => {
-    mockGetServerSession.mockResolvedValue(ADMIN_SESSION)
-    mockGetById.mockResolvedValue(BASE_TEMPLATE)
-    mockPublishNewVersion.mockResolvedValue({ ...BASE_TEMPLATE, version: 2 })
-
-    const req = jsonRequest(
-      'http://localhost/api/admin/templates/template_123/publish-version',
-      'POST',
-      {
-        changeReason: 'Updated fire safety procedure',
-        sourceDocBlobPath: 'template-uploads/v2/source.pdf',
-        sourceDocOriginalBlobPath: 'template-uploads/v2/source-original.docx',
-        sourceDocFileName: 'Fire Safety Policy v2.docx'
-      }
-    )
-    const res = await publishVersion(req, params('template_123'))
-    expect(res.status).toBe(200)
-    expect(mockPublishNewVersion).toHaveBeenCalledWith(
-      'template_123',
+    expect(mockCreate).toHaveBeenCalledWith(
       expect.objectContaining({
-        sourceDocBlobPath: 'template-uploads/v2/source.pdf',
-        sourceDocOriginalBlobPath: 'template-uploads/v2/source-original.docx',
-        sourceDocFileName: 'Fire Safety Policy v2.docx'
+        reviewerIds: ['r1', 'r2'],
+        requestedById: 'admin_1'
       })
     )
   })

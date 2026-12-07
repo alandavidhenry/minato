@@ -1,13 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
 
-import { authOptions } from '@/lib/auth'
 import {
   deleteDocumentTemplate,
   getDocumentTemplateById,
   updateDocumentTemplate
 } from '@/lib/document-templates'
 import { isValidReviewPeriod } from '@/lib/review-dates'
+import { getServerSession } from '@/lib/session'
 import { getUserById } from '@/lib/user-database'
 import { UserRole } from '@/types/rbac'
 
@@ -29,7 +28,7 @@ export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getServerSession(authOptions)
+  const session = await getServerSession()
   const roles = session?.user?.roles ?? []
 
   if (!roles.includes(UserRole.CUSTOMER_ADMIN)) {
@@ -63,7 +62,7 @@ export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getServerSession(authOptions)
+  const session = await getServerSession()
   const roles = session?.user?.roles ?? []
 
   if (!roles.includes(UserRole.CUSTOMER_ADMIN)) {
@@ -116,7 +115,11 @@ export async function PATCH(
       }
     }
 
-    const success = await updateDocumentTemplate(id, updates)
+    const success = await updateDocumentTemplate(
+      id,
+      updates,
+      session?.user?.id ?? null
+    )
 
     if (!success) {
       return NextResponse.json({ error: 'Template not found' }, { status: 404 })
@@ -136,7 +139,7 @@ export async function DELETE(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getServerSession(authOptions)
+  const session = await getServerSession()
   const roles = session?.user?.roles ?? []
 
   if (!roles.includes(UserRole.CUSTOMER_ADMIN)) {

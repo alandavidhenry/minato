@@ -3,12 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { POST as uploadFile } from '../customer/assignments/[id]/upload-file/route'
 
-vi.mock('@/lib/auth', () => ({ authOptions: {} }))
-
 const { mockGetServerSession } = vi.hoisted(() => ({
   mockGetServerSession: vi.fn()
 }))
-vi.mock('next-auth', () => ({ getServerSession: mockGetServerSession }))
+vi.mock('@/lib/session', () => ({ getServerSession: mockGetServerSession }))
 
 const { mockGetWithTemplate } = vi.hoisted(() => ({
   mockGetWithTemplate: vi.fn()

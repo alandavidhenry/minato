@@ -12,6 +12,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  ThumbsUp,
   Trash2
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -42,6 +43,9 @@ import type { FormField } from '@/types/form-schema'
 
 import type { ColumnDef } from '@tanstack/react-table'
 
+// Tenant-library templates need one of these reviewers to approve a new template or version
+const TEMPLATE_REVIEWERS_ENDPOINT = '/api/admin/template-reviewers'
+
 interface Template {
   id: string
   title: string
@@ -59,6 +63,7 @@ interface Template {
   reviewOwnerId: string | null
   reviewPeriodMonths: number
   lastReviewedAt: string | null
+  approvalStatus: string
 }
 
 interface TemplateGroup {
@@ -85,6 +90,8 @@ export default function TemplatesPage() {
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set())
   const [showCreateDialog, setShowCreateDialog] = useState(false)
   const [editingTemplate, setEditingTemplate] = useState<Template | null>(null)
+  // Id of a template created in this session and not yet saved (v1, no assignments)
+  const [newTemplateId, setNewTemplateId] = useState<string | null>(null)
   const [viewingTemplate, setViewingTemplate] = useState<Template | null>(null)
   const [publishingTemplate, setPublishingTemplate] = useState<Template | null>(
     null
@@ -178,7 +185,34 @@ export default function TemplatesPage() {
     }
   }
 
-  async function confirmPublishNewVersion(changeReason: string) {
+  async function approveTemplate(id: string, title: string) {
+    try {
+      const response = await fetch(`/api/admin/templates/${id}/approve`, {
+        method: 'POST'
+      })
+      if (!response.ok) {
+        const error = await response.json()
+        throw new Error(error.error || 'Failed to approve')
+      }
+      toast({
+        title: 'Approved',
+        description: `"${title}" can now be published and assigned.`
+      })
+      fetchTemplates()
+    } catch (error) {
+      toast({
+        title: 'Error',
+        description:
+          error instanceof Error ? error.message : 'Failed to approve',
+        variant: 'destructive'
+      })
+    }
+  }
+
+  async function confirmPublishNewVersion(
+    changeReason: string,
+    reviewerIds: string[]
+  ) {
     if (!publishingTemplate) return
     const { id, title } = publishingTemplate
 
@@ -189,7 +223,7 @@ export default function TemplatesPage() {
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ changeReason })
+          body: JSON.stringify({ changeReason, reviewerIds })
         }
       )
 
@@ -199,10 +233,17 @@ export default function TemplatesPage() {
       }
 
       const data = await response.json()
-      toast({
-        title: 'New version published',
-        description: `"${title}" is now v${data.newVersion}. ${data.assignmentsCreated} new assignment${data.assignmentsCreated === 1 ? '' : 's'} created.`
-      })
+      if (response.status === 202) {
+        toast({
+          title: 'Submitted for review',
+          description: `"${title}" will be published once a reviewer approves it.`
+        })
+      } else {
+        toast({
+          title: 'New version published',
+          description: `"${title}" is now v${data.newVersion}. ${data.assignmentsCreated} new assignment${data.assignmentsCreated === 1 ? '' : 's'} created.`
+        })
+      }
       setPublishingTemplate(null)
       fetchTemplates()
     } catch (error) {
@@ -244,15 +285,18 @@ export default function TemplatesPage() {
     }
   }
 
-  function handleTemplateCreated() {
+  function handleTemplateCreated(template: Template) {
     fetchTemplates()
     setShowCreateDialog(false)
+    setEditingTemplate(template)
+    setNewTemplateId(template.id)
     toast({ title: 'Success', description: 'Template created successfully.' })
   }
 
   function handleTemplateSaved() {
     fetchTemplates()
     setEditingTemplate(null)
+    setNewTemplateId(null)
     toast({ title: 'Success', description: 'Template saved.' })
   }
 
@@ -293,6 +337,11 @@ export default function TemplatesPage() {
             {template.version > 1 && (
               <Badge variant='secondary' className='text-xs'>
                 v{template.version}
+              </Badge>
+            )}
+            {template.approvalStatus === 'pending-review' && (
+              <Badge variant='outline' className='text-xs'>
+                Pending review
               </Badge>
             )}
           </div>
@@ -373,10 +422,25 @@ export default function TemplatesPage() {
             >
               <CheckCheck className='h-4 w-4' />
             </Button>
+            {template.approvalStatus === 'pending-review' && (
+              <Button
+                variant='ghost'
+                size='sm'
+                title='Approve (selected reviewers only)'
+                onClick={() => approveTemplate(template.id, template.title)}
+              >
+                <ThumbsUp className='h-4 w-4' />
+              </Button>
+            )}
             <Button
               variant='ghost'
               size='sm'
-              title='Publish new version'
+              title={
+                template.approvalStatus === 'pending-review'
+                  ? 'Awaiting review'
+                  : 'Publish new version'
+              }
+              disabled={template.approvalStatus === 'pending-review'}
               onClick={() => setPublishingTemplate(template)}
             >
               <RefreshCw className='h-4 w-4' />
@@ -496,15 +560,23 @@ export default function TemplatesPage() {
         open={showCreateDialog}
         onOpenChange={setShowCreateDialog}
         onTemplateCreated={handleTemplateCreated}
+        reviewersEndpoint={TEMPLATE_REVIEWERS_ENDPOINT}
       />
 
       <EditTemplateDialog
         open={editingTemplate !== null}
         onOpenChange={(open) => {
-          if (!open) setEditingTemplate(null)
+          if (!open) {
+            setEditingTemplate(null)
+            setNewTemplateId(null)
+          }
         }}
         template={editingTemplate}
         onTemplateSaved={handleTemplateSaved}
+        reviewersEndpoint={TEMPLATE_REVIEWERS_ENDPOINT}
+        isNewTemplate={
+          editingTemplate !== null && editingTemplate.id === newTemplateId
+        }
       />
 
       <ReviewSettingsDialog
@@ -528,6 +600,7 @@ export default function TemplatesPage() {
         }}
         templateTitle={publishingTemplate?.title ?? ''}
         isSubmitting={isPublishing}
+        reviewersEndpoint={TEMPLATE_REVIEWERS_ENDPOINT}
         onConfirm={confirmPublishNewVersion}
       />
     </div>

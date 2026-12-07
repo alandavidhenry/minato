@@ -2,10 +2,9 @@
 // Returns a time-limited SAS URL for viewing an upload-based template's
 // source document, for the admin "Preview" tab (view-template-dialog.tsx).
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
 
-import { authOptions } from '@/lib/auth'
 import { getDocumentTemplateById } from '@/lib/document-templates'
+import { getServerSession } from '@/lib/session'
 import { generateSasToken } from '@/lib/storage'
 import { ADMIN_ROLES } from '@/types/rbac'
 
@@ -13,7 +12,7 @@ export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getServerSession(authOptions)
+  const session = await getServerSession()
   const roles = session?.user?.roles ?? []
 
   if (!roles.some((r) => ADMIN_ROLES.includes(r))) {

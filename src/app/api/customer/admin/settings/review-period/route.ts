@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
 
-import { authOptions } from '@/lib/auth'
 import { isValidReviewPeriod } from '@/lib/review-dates'
+import { getServerSession } from '@/lib/session'
 import {
   getCompanyReviewPeriodMonths,
   getReviewPeriodMonthsForCompany,
@@ -11,7 +10,7 @@ import {
 import { UserRole } from '@/types/rbac'
 
 async function getCompanyId() {
-  const session = await getServerSession(authOptions)
+  const session = await getServerSession()
   const roles = session?.user?.roles ?? []
   if (!roles.includes(UserRole.CUSTOMER_ADMIN)) {
     return {

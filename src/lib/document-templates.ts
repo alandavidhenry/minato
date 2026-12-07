@@ -1,4 +1,4 @@
-import type { Prisma } from '@/generated/prisma/client'
+import type { DocumentTemplate, Prisma } from '@/generated/prisma/client'
 import type { ComprehensionQuestion } from '@/types/comprehension-question'
 import type {
   DocumentTemplateCategory,
@@ -10,6 +10,10 @@ import type { FormSchema } from '@/types/form-schema'
 import prisma from './prisma'
 import { toJsonValue } from './prisma-json'
 import { computeReviewDueAt } from './review-dates'
+import {
+  hasTemplateContentChanged,
+  type TemplateContentKey
+} from './template-version-diff'
 import { getReviewPeriodMonthsForCompany } from './user-database'
 
 export interface DocumentTemplateData {
@@ -32,6 +36,8 @@ export interface DocumentTemplateData {
   reviewPeriodMonths: number
   reviewOwnerId: string | null
   lastReviewedAt: string | null
+  approvalStatus: string
+  changeReason: string | null
   createdAt: string
   updatedAt: string
 }
@@ -56,6 +62,8 @@ type PrismaDocumentTemplate = {
   reviewPeriodMonths: number
   reviewOwnerId: string | null
   lastReviewedAt: Date | null
+  approvalStatus: string
+  changeReason: string | null
   createdAt: Date
   updatedAt: Date
 }
@@ -83,6 +91,8 @@ function toDocumentTemplateData(
     reviewPeriodMonths: template.reviewPeriodMonths,
     reviewOwnerId: template.reviewOwnerId ?? null,
     lastReviewedAt: template.lastReviewedAt?.toISOString() ?? null,
+    approvalStatus: template.approvalStatus,
+    changeReason: template.changeReason ?? null,
     createdAt: template.createdAt.toISOString(),
     updatedAt: template.updatedAt.toISOString()
   }
@@ -103,7 +113,9 @@ export async function createDocumentTemplate({
   sourceDocOriginalBlobPath,
   sourceDocFileName,
   reviewOwnerId,
-  reviewPeriodMonths
+  reviewPeriodMonths,
+  reviewerIds,
+  requestedById
 }: {
   title: string
   description?: string
@@ -121,6 +133,9 @@ export async function createDocumentTemplate({
   reviewOwnerId?: string
   // Defaults to the tenant's default review period when omitted
   reviewPeriodMonths?: number
+  // Tenant library templates pass reviewers: the template starts pending until one approves
+  reviewerIds?: string[]
+  requestedById?: string
 }): Promise<DocumentTemplateData | null> {
   try {
     const period =
@@ -143,7 +158,21 @@ export async function createDocumentTemplate({
         sourceDocFileName,
         reviewOwnerId,
         reviewPeriodMonths: period,
-        reviewDueAt: computeReviewDueAt(new Date(), period)
+        reviewDueAt: computeReviewDueAt(new Date(), period),
+        ...(reviewerIds && {
+          approvalStatus: 'pending-review',
+          changeRequests: {
+            create: {
+              kind: 'create',
+              requestedById: requestedById ?? null,
+              reviewers: {
+                create: [...new Set(reviewerIds)].map((reviewerId) => ({
+                  reviewerId
+                }))
+              }
+            }
+          }
+        })
       }
     })
     return toDocumentTemplateData(template)
@@ -216,58 +245,102 @@ export async function updateDocumentTemplate(
     reviewDueAt?: string | Date
     reviewOwnerId?: string | null
     reviewPeriodMonths?: number
-  }
+  },
+  // userId of the admin saving; recorded on the snapshot when content changes
+  savedBy?: string | null
 ): Promise<boolean> {
   try {
-    await prisma.documentTemplate.update({
-      where: { id },
-      data: {
-        ...(updates.title !== undefined && { title: updates.title }),
-        ...(updates.description !== undefined && {
-          description: updates.description
-        }),
-        ...(updates.blobPath !== undefined && { blobPath: updates.blobPath }),
-        ...('formSchema' in updates && {
-          formSchema: toJsonValue(updates.formSchema)
-        }),
-        ...('questions' in updates && {
-          questions: toJsonValue(updates.questions)
-        }),
-        ...(updates.category !== undefined && {
-          category: updates.category
-        }),
-        ...(updates.sourceType !== undefined && {
-          sourceType: updates.sourceType
-        }),
-        ...(updates.uploadMode !== undefined && {
-          uploadMode: updates.uploadMode
-        }),
-        ...(updates.sourceDocBlobPath !== undefined && {
-          sourceDocBlobPath: updates.sourceDocBlobPath
-        }),
-        ...(updates.sourceDocOriginalBlobPath !== undefined && {
-          sourceDocOriginalBlobPath: updates.sourceDocOriginalBlobPath
-        }),
-        ...(updates.sourceDocFileName !== undefined && {
-          sourceDocFileName: updates.sourceDocFileName
-        }),
-        // A new review date restarts the reminder cycle
-        ...(updates.reviewDueAt !== undefined && {
-          reviewDueAt: new Date(updates.reviewDueAt),
-          lastReviewReminderAt: null
-        }),
-        ...(updates.reviewPeriodMonths !== undefined && {
-          reviewPeriodMonths: updates.reviewPeriodMonths
-        }),
-        ...(updates.reviewOwnerId !== undefined && {
-          reviewOwnerId: updates.reviewOwnerId
-        })
-      }
+    const existing = await prisma.documentTemplate.findUnique({
+      where: { id }
     })
+    if (!existing) return false
+
+    const data = {
+      ...(updates.title !== undefined && { title: updates.title }),
+      ...(updates.description !== undefined && {
+        description: updates.description
+      }),
+      ...(updates.blobPath !== undefined && { blobPath: updates.blobPath }),
+      ...('formSchema' in updates && {
+        formSchema: toJsonValue(updates.formSchema)
+      }),
+      ...('questions' in updates && {
+        questions: toJsonValue(updates.questions)
+      }),
+      ...(updates.category !== undefined && {
+        category: updates.category
+      }),
+      ...(updates.sourceType !== undefined && {
+        sourceType: updates.sourceType
+      }),
+      ...(updates.uploadMode !== undefined && {
+        uploadMode: updates.uploadMode
+      }),
+      ...(updates.sourceDocBlobPath !== undefined && {
+        sourceDocBlobPath: updates.sourceDocBlobPath
+      }),
+      ...(updates.sourceDocOriginalBlobPath !== undefined && {
+        sourceDocOriginalBlobPath: updates.sourceDocOriginalBlobPath
+      }),
+      ...(updates.sourceDocFileName !== undefined && {
+        sourceDocFileName: updates.sourceDocFileName
+      }),
+      // A new review date restarts the reminder cycle
+      ...(updates.reviewDueAt !== undefined && {
+        reviewDueAt: new Date(updates.reviewDueAt),
+        lastReviewReminderAt: null
+      }),
+      ...(updates.reviewPeriodMonths !== undefined && {
+        reviewPeriodMonths: updates.reviewPeriodMonths
+      }),
+      ...(updates.reviewOwnerId !== undefined && {
+        reviewOwnerId: updates.reviewOwnerId
+      })
+    }
+
+    const update = prisma.documentTemplate.update({ where: { id }, data })
+
+    // A save that changes content keeps the pre-save content in history, at
+    // the same version (no re-sign). Review-only updates write no snapshot.
+    if (hasTemplateContentChanged(buildTemplateSnapshot(existing), updates)) {
+      await prisma.$transaction([
+        prisma.templateVersionHistory.create({
+          data: {
+            templateId: id,
+            version: existing.version,
+            changeReason: null,
+            savedEdit: true,
+            snapshot: buildTemplateSnapshot(existing) as Prisma.InputJsonValue,
+            publishedBy: savedBy ?? null
+          }
+        }),
+        update
+      ])
+    } else {
+      await update
+    }
     return true
   } catch (error) {
     console.error('Error updating document template:', error)
     return false
+  }
+}
+
+// The content fields a version snapshot captures (review settings excluded).
+function buildTemplateSnapshot(
+  template: Pick<DocumentTemplate, TemplateContentKey>
+) {
+  return {
+    title: template.title,
+    description: template.description,
+    formSchema: template.formSchema,
+    questions: template.questions,
+    category: template.category,
+    sourceType: template.sourceType,
+    uploadMode: template.uploadMode,
+    sourceDocBlobPath: template.sourceDocBlobPath,
+    sourceDocOriginalBlobPath: template.sourceDocOriginalBlobPath,
+    sourceDocFileName: template.sourceDocFileName
   }
 }
 
@@ -309,23 +382,14 @@ export async function publishNewTemplateVersion(
     if (!existing) return null
 
     const [, template] = await prisma.$transaction([
+      // The archived entry keeps the reason that produced the version being
+      // replaced; the new reason is stored on the template for the new version.
       prisma.templateVersionHistory.create({
         data: {
           templateId: id,
           version: existing.version,
-          changeReason: params.changeReason,
-          snapshot: {
-            title: existing.title,
-            description: existing.description,
-            formSchema: existing.formSchema,
-            questions: existing.questions,
-            category: existing.category,
-            sourceType: existing.sourceType,
-            uploadMode: existing.uploadMode,
-            sourceDocBlobPath: existing.sourceDocBlobPath,
-            sourceDocOriginalBlobPath: existing.sourceDocOriginalBlobPath,
-            sourceDocFileName: existing.sourceDocFileName
-          } as Prisma.InputJsonValue,
+          changeReason: existing.changeReason,
+          snapshot: buildTemplateSnapshot(existing) as Prisma.InputJsonValue,
           publishedBy: params.publishedBy
         }
       }),
@@ -333,6 +397,7 @@ export async function publishNewTemplateVersion(
         where: { id },
         data: {
           version: { increment: 1 },
+          changeReason: params.changeReason ?? null,
           // Publishing counts as a review: restart the 12-month clock
           reviewDueAt: computeReviewDueAt(
             new Date(),

@@ -2,12 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { GET as getReviewDue } from '../customer/admin/templates/review-due/route'
 
-vi.mock('@/lib/auth', () => ({ authOptions: {} }))
-
 const { mockGetServerSession } = vi.hoisted(() => ({
   mockGetServerSession: vi.fn()
 }))
-vi.mock('next-auth', () => ({ getServerSession: mockGetServerSession }))
+vi.mock('@/lib/session', () => ({ getServerSession: mockGetServerSession }))
 
 const { mockGetDue } = vi.hoisted(() => ({ mockGetDue: vi.fn() }))
 vi.mock('@/lib/template-reviews', () => ({

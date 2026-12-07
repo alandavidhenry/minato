@@ -1,8 +1,8 @@
 // src/app/api/documents/share/route.ts
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
 
 import { buildContentDisposition } from '@/lib/content-disposition'
+import { getServerSession } from '@/lib/session'
 import { generateSasToken } from '@/lib/storage'
 
 export async function GET(request: NextRequest) {

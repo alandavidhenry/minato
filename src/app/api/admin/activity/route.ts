@@ -1,10 +1,9 @@
 // src/app/api/admin/activity/route.ts
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
 
 import { getActivityLogs } from '@/lib/activity-logger'
-import { authOptions } from '@/lib/auth'
 import prisma from '@/lib/prisma'
+import { getServerSession } from '@/lib/session'
 import { ADMIN_ROLES, UserRole } from '@/types/rbac'
 
 // Roles that can view activity logs (admins + tenant staff)
@@ -13,7 +12,7 @@ const ACTIVITY_ROLES = [...ADMIN_ROLES, UserRole.TENANT_STAFF]
 // GET: List all activity logs
 export async function GET(request: NextRequest) {
   // Check authentication
-  const session = await getServerSession(authOptions)
+  const session = await getServerSession()
   const roles = session?.user?.roles ?? []
 
   // Check if user is logged in and has admin or staff role
@@ -31,7 +30,7 @@ export async function GET(request: NextRequest) {
     const startDate = params.get('startDate') ?? undefined
     const endDate = params.get('endDate') ?? undefined
     const limitParam = params.get('limit')
-    const limit = limitParam ? parseInt(limitParam, 10) : undefined
+    const limit = limitParam ? Number.parseInt(limitParam, 10) : undefined
 
     // Resolve company → user IDs
     let userIds: string[] | undefined
@@ -58,7 +57,7 @@ export async function GET(request: NextRequest) {
       endDate: endIso
     })
 
-    if (limit && !isNaN(limit) && limit > 0) {
+    if (limit && !Number.isNaN(limit) && limit > 0) {
       logs = logs.slice(0, limit)
     }
 

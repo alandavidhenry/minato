@@ -4,17 +4,16 @@
 // resulting blob paths is enforced when the template record itself is
 // created/updated, same as the main admin route.
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
 
-import { authOptions } from '@/lib/auth'
 import { uploadSourceDocument } from '@/lib/document-upload'
+import { getServerSession } from '@/lib/session'
 import { generateVersionId } from '@/lib/version-manager'
 import { UserRole } from '@/types/rbac'
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024 // 10MB
 
 export async function POST(request: NextRequest) {
-  const session = await getServerSession(authOptions)
+  const session = await getServerSession()
   const roles = session?.user?.roles ?? []
 
   if (!roles.includes(UserRole.CUSTOMER_ADMIN)) {

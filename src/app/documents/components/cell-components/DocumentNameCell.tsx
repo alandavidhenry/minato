@@ -3,7 +3,6 @@
 
 import { Clock, FileIcon, Folder } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { useSession } from 'next-auth/react'
 import { useState } from 'react'
 
 import { Badge } from '@/components/ui/badge'
@@ -13,6 +12,7 @@ import {
   TooltipProvider,
   TooltipTrigger
 } from '@/components/ui/tooltip'
+import { useSession } from '@/lib/auth-client'
 import { parseFileName } from '@/lib/version-manager'
 
 interface DocumentNameCellProps {

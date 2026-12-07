@@ -3,10 +3,10 @@
 
 import { Upload } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { useSession } from 'next-auth/react'
 import { useState } from 'react'
 
 import { buttonVariants } from '@/components/ui/button'
+import { useSession } from '@/lib/auth-client'
 import { cn } from '@/lib/utils'
 
 export function UploadButton() {

@@ -1,13 +1,12 @@
 // src/app/api/customer/completions/route.ts
 import { NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
 
-import { authOptions } from '@/lib/auth'
 import { getCompletionsForUser } from '@/lib/completion-records'
+import { getServerSession } from '@/lib/session'
 import { CUSTOMER_ROLES } from '@/types/rbac'
 
 export async function GET() {
-  const session = await getServerSession(authOptions)
+  const session = await getServerSession()
   const roles = session?.user?.roles ?? []
 
   if (!roles.some((r) => CUSTOMER_ROLES.includes(r))) {

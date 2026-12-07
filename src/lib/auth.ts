@@ -1,79 +1,49 @@
-import { NextAuthOptions } from 'next-auth'
-import CredentialsProvider from 'next-auth/providers/credentials'
+import bcrypt from 'bcryptjs'
+import { betterAuth } from 'better-auth'
+import { prismaAdapter } from 'better-auth/adapters/prisma'
+import { nextCookies } from 'better-auth/next-js'
 
-import { UserRole } from '@/types/rbac'
+import prisma from '@/lib/prisma'
 
-import { getUserById, verifyUserCredentials } from './user-database'
-
-export const authOptions: NextAuthOptions = {
-  providers: [
-    CredentialsProvider({
-      name: 'Email and Password',
-      credentials: {
-        email: { label: 'Email', type: 'email' },
-        password: { label: 'Password', type: 'password' }
-      },
-      async authorize(credentials) {
-        if (!credentials?.email || !credentials?.password) {
-          return null
-        }
-
-        const user = await verifyUserCredentials(
-          credentials.email,
-          credentials.password
-        )
-
-        if (user) {
-          return {
-            id: user.id,
-            name: user.displayName,
-            email: user.email,
-            roles: [user.role as UserRole],
-            customerCompanyId: user.customerCompanyId,
-            jobRole: user.jobRole
-          }
-        }
-
-        return null
-      }
-    })
-  ],
-  callbacks: {
-    async jwt({ token, user }) {
-      if (user) {
-        // Initial sign in — write fields from the authorize() return value
-        token.id = user.id
-        token.roles = user.roles
-        token.customerCompanyId = user.customerCompanyId
-        token.jobRole = user.jobRole
-      } else if (token.id) {
-        // Subsequent requests — refresh mutable fields from the database so
-        // changes made by admins (role, company assignment, job role) are
-        // reflected without requiring the user to sign out and back in.
-        const dbUser = await getUserById(token.id)
-        if (dbUser) {
-          token.name = dbUser.displayName
-          token.email = dbUser.email
-          token.roles = [dbUser.role as UserRole]
-          token.customerCompanyId = dbUser.customerCompanyId
-          token.jobRole = dbUser.jobRole
-        }
-      }
-      return token
-    },
-    async session({ session, token }) {
-      session.user.id = token.id
-      session.user.roles = token.roles
-      session.user.customerCompanyId = token.customerCompanyId
-      session.user.jobRole = token.jobRole
-      return session
+// Better Auth (replaces NextAuth v4). Email and password only. Sessions are
+// stored in the Session table and read from the database on every request, so
+// role and company changes made by admins apply immediately.
+//
+// Passwords are bcrypt hashes stored on Account (providerId "credential"), the
+// same hashes as before the migration, so existing credentials still verify.
+// Accounts are created by admins and the register route, not by self sign-up.
+export const auth = betterAuth({
+  appName: 'Minato',
+  database: prismaAdapter(prisma, { provider: 'postgresql' }),
+  emailAndPassword: {
+    enabled: true,
+    disableSignUp: true,
+    minPasswordLength: 8,
+    password: {
+      hash: (password) => bcrypt.hash(password, 10),
+      verify: ({ hash, password }) => bcrypt.compare(password, hash)
     }
   },
-  pages: {
-    signIn: '/auth/signin',
-    error: '/auth/error'
+  user: {
+    fields: { name: 'displayName' },
+    additionalFields: {
+      role: { type: 'string', required: false, input: false },
+      jobRole: { type: 'string', required: false, input: false },
+      customerCompanyId: { type: 'string', required: false, input: false }
+    }
   },
-  session: {
-    strategy: 'jwt'
-  }
-}
+  // Better Auth rate-limits auth endpoints in production by default (3 sign-ins
+  // per 10 s per IP). AUTH_RATE_LIMIT=off is set only for the Playwright job,
+  // where parallel setup workers all sign in from 127.0.0.1.
+  rateLimit: {
+    enabled:
+      process.env.NODE_ENV === 'production' &&
+      process.env.AUTH_RATE_LIMIT !== 'off'
+  },
+  plugins: [
+    // Must stay last so Set-Cookie headers from server actions reach Next.
+    nextCookies()
+  ]
+})
+
+export type Auth = typeof auth

@@ -3,12 +3,12 @@
 
 import { Upload } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { useSession } from 'next-auth/react'
 import { useState, useCallback } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { toast } from '@/components/ui/use-toast'
+import { useSession } from '@/lib/auth-client'
 
 interface DragDropUploaderProps {
   readonly currentPath?: string

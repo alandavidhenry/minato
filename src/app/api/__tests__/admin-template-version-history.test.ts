@@ -7,12 +7,10 @@ import { GET as getVersionHistory } from '../admin/templates/[id]/version-histor
 // Module mocks
 // ---------------------------------------------------------------------------
 
-vi.mock('@/lib/auth', () => ({ authOptions: {} }))
-
 const { mockGetServerSession } = vi.hoisted(() => ({
   mockGetServerSession: vi.fn()
 }))
-vi.mock('next-auth', () => ({ getServerSession: mockGetServerSession }))
+vi.mock('@/lib/session', () => ({ getServerSession: mockGetServerSession }))
 
 const { mockGetById } = vi.hoisted(() => ({
   mockGetById: vi.fn()
@@ -57,6 +55,7 @@ const BASE_TEMPLATE = {
   formSchema: null,
   questions: null,
   version: 2,
+  changeReason: 'Reclassified as COSHH',
   tenantId: null,
   createdAt: '2024-01-01T00:00:00.000Z',
   updatedAt: '2024-02-01T00:00:00.000Z'
@@ -74,7 +73,8 @@ const HISTORY_ENTRY = {
     questions: null
   },
   publishedAt: '2024-01-15T00:00:00.000Z',
-  publishedBy: 'admin_1'
+  publishedBy: 'admin_1',
+  savedEdit: false
 }
 
 function params(id: string) {
@@ -123,7 +123,7 @@ describe('GET /api/admin/templates/[id]/version-history', () => {
     expect(body.entries[0]).toMatchObject({
       version: 2,
       isCurrent: true,
-      changeReason: null,
+      changeReason: 'Reclassified as COSHH',
       publishedBy: null,
       publishedByName: null,
       publishedAt: BASE_TEMPLATE.updatedAt
@@ -153,6 +153,49 @@ describe('GET /api/admin/templates/[id]/version-history', () => {
       publishedBy: 'admin_1',
       publishedByName: 'Simon Admin'
     })
+  })
+
+  it('orders saved edits within a version newest first and flags them', async () => {
+    mockGetServerSession.mockResolvedValue(ADMIN_SESSION)
+    mockGetById.mockResolvedValue({
+      ...BASE_TEMPLATE,
+      updatedAt: new Date('2026-02-01T00:00:00.000Z')
+    })
+    mockGetTemplateVersionHistory.mockResolvedValue([
+      {
+        ...HISTORY_ENTRY,
+        id: 'history_save_old',
+        version: 2,
+        changeReason: null,
+        publishedAt: '2026-01-10T00:00:00.000Z',
+        savedEdit: true
+      },
+      {
+        ...HISTORY_ENTRY,
+        id: 'history_save_new',
+        version: 2,
+        changeReason: null,
+        publishedAt: '2026-01-20T00:00:00.000Z',
+        savedEdit: true
+      },
+      HISTORY_ENTRY
+    ])
+
+    const req = new NextRequest(
+      'http://localhost/api/admin/templates/template_123/version-history'
+    )
+    const res = await getVersionHistory(req, params('template_123'))
+    const body = await res.json()
+
+    expect(body.entries.map((e: { id: string }) => e.id)).toEqual([
+      'current-template_123',
+      'history_save_new',
+      'history_save_old',
+      'history_1'
+    ])
+    expect(body.entries[1]).toMatchObject({ version: 2, savedEdit: true })
+    expect(body.entries[0]).toMatchObject({ savedEdit: false })
+    expect(body.entries[3]).toMatchObject({ savedEdit: false })
   })
 
   it('includes "Reviewed - no changes" entries with resolved reviewer names', async () => {

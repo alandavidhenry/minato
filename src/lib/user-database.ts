@@ -1,3 +1,5 @@
+import { randomUUID } from 'crypto'
+
 import bcrypt from 'bcryptjs'
 
 import { Prisma } from '@/generated/prisma/client'
@@ -23,7 +25,6 @@ export interface UserData {
   id: string
   email: string | null
   displayName: string
-  passwordHash: string | null
   role: string
   jobRole: string | null
   lineManagerId: string | null
@@ -37,7 +38,6 @@ type PrismaUser = {
   id: string
   email: string | null
   displayName: string
-  passwordHash: string | null
   role: string
   jobRole: string | null
   lineManagerId: string | null
@@ -52,7 +52,6 @@ function toUserData(user: PrismaUser): UserData {
     id: user.id,
     email: user.email,
     displayName: user.displayName,
-    passwordHash: user.passwordHash,
     role: user.role,
     jobRole: user.jobRole,
     lineManagerId: user.lineManagerId,
@@ -88,19 +87,20 @@ export async function createUser({
       if (existing) return null
     }
 
-    const passwordHash = password ? await bcrypt.hash(password, 10) : null
-
     const user = await prisma.user.create({
       data: {
         email: email ?? null,
         displayName,
-        passwordHash,
         role,
         jobRole: jobRole ?? null,
         customerCompanyId,
         lineManagerId: lineManagerId ?? null
       }
     })
+
+    if (password) {
+      await writeCredentialHash(user.id, await bcrypt.hash(password, 10))
+    }
 
     return toUserData(user)
   } catch (error) {
@@ -109,37 +109,55 @@ export async function createUser({
   }
 }
 
-export async function verifyUserCredentials(
-  email: string,
-  password: string
-): Promise<UserData | null> {
-  try {
-    const user = await prisma.user.findUnique({ where: { email } })
-    if (!user) return null
-    // No-email workers have no passwordHash and cannot log in
-    if (!user.passwordHash) return null
+// Credentials live in Better Auth's Account table (providerId "credential",
+// accountId = userId). Sign-in itself is handled by Better Auth (src/lib/auth.ts).
+const CREDENTIAL_PROVIDER = 'credential'
 
-    const passwordMatch = await bcrypt.compare(password, user.passwordHash)
-    if (!passwordMatch) return null
+async function readCredentialHash(userId: string): Promise<string | null> {
+  const account = await prisma.account.findFirst({
+    where: { userId, providerId: CREDENTIAL_PROVIDER },
+    select: { password: true }
+  })
+  return account?.password ?? null
+}
 
-    return toUserData(user)
-  } catch (error) {
-    console.error('Error verifying user:', error)
-    return null
+async function writeCredentialHash(
+  userId: string,
+  passwordHash: string
+): Promise<void> {
+  const updated = await prisma.account.updateMany({
+    where: { userId, providerId: CREDENTIAL_PROVIDER },
+    data: { password: passwordHash }
+  })
+  if (updated.count === 0) {
+    await prisma.account.create({
+      data: {
+        id: randomUUID(),
+        accountId: userId,
+        providerId: CREDENTIAL_PROVIDER,
+        userId,
+        password: passwordHash
+      }
+    })
   }
+}
+
+// True when the user can sign in with a password. False for no-email workers.
+export async function hasCredentialPassword(userId: string): Promise<boolean> {
+  return (await readCredentialHash(userId)) !== null
 }
 
 // Confirms a logged-in user's own password, e.g. before a sign-off (P8
 // hardening) as a guard against an unlocked/shared device. False for
-// no-email workers, who have no passwordHash.
+// no-email workers, who have no password.
 export async function verifyPasswordById(
   userId: string,
   password: string
 ): Promise<boolean> {
   try {
-    const user = await prisma.user.findUnique({ where: { id: userId } })
-    if (!user?.passwordHash) return false
-    return bcrypt.compare(password, user.passwordHash)
+    const hash = await readCredentialHash(userId)
+    if (!hash) return false
+    return bcrypt.compare(password, hash)
   } catch (error) {
     console.error('Error verifying password:', error)
     return false
@@ -210,9 +228,7 @@ export async function getNoEmailUsersByCompany(
 
 export async function updateUser(
   id: string,
-  updates: Partial<
-    Omit<UserData, 'id' | 'email' | 'passwordHash' | 'createdAt'>
-  >
+  updates: Partial<Omit<UserData, 'id' | 'email' | 'createdAt'>>
 ): Promise<boolean> {
   try {
     await prisma.user.update({
@@ -261,8 +277,9 @@ export async function changePassword(
   newPassword: string
 ): Promise<boolean> {
   try {
-    const passwordHash = await bcrypt.hash(newPassword, 10)
-    await prisma.user.update({ where: { id }, data: { passwordHash } })
+    await writeCredentialHash(id, await bcrypt.hash(newPassword, 10))
+    // A reset must end any session that was signed in with the old password.
+    await prisma.session.deleteMany({ where: { userId: id } })
     return true
   } catch (error) {
     console.error('Error changing password:', error)
@@ -430,16 +447,15 @@ export async function updateUserProfile(
 
     const data: Record<string, unknown> = {}
 
+    let newPasswordHash: string | null = null
     if (updates.newPassword) {
-      if (!user.passwordHash || !updates.currentPassword) {
+      const currentHash = await readCredentialHash(userId)
+      if (!currentHash || !updates.currentPassword) {
         return { success: false, error: 'WRONG_PASSWORD' }
       }
-      const match = await bcrypt.compare(
-        updates.currentPassword,
-        user.passwordHash
-      )
+      const match = await bcrypt.compare(updates.currentPassword, currentHash)
       if (!match) return { success: false, error: 'WRONG_PASSWORD' }
-      data.passwordHash = await bcrypt.hash(updates.newPassword, 10)
+      newPasswordHash = await bcrypt.hash(updates.newPassword, 10)
     }
 
     if (updates.email !== undefined && updates.email !== user.email) {
@@ -460,6 +476,8 @@ export async function updateUserProfile(
     if (Object.keys(data).length > 0) {
       await prisma.user.update({ where: { id: userId }, data })
     }
+    // Keeps the current session: the user is changing their own password.
+    if (newPasswordHash) await writeCredentialHash(userId, newPasswordHash)
 
     return { success: true }
   } catch (error) {

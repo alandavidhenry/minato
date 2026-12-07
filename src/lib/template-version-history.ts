@@ -11,6 +11,7 @@ export interface TemplateVersionHistoryData {
   snapshot: TemplateSnapshot
   publishedAt: string
   publishedBy: string | null
+  savedEdit: boolean
 }
 
 type PrismaTemplateVersionHistory = {
@@ -21,6 +22,7 @@ type PrismaTemplateVersionHistory = {
   snapshot: unknown
   publishedAt: Date
   publishedBy: string | null
+  savedEdit: boolean
 }
 
 function toTemplateVersionHistoryData(
@@ -33,7 +35,8 @@ function toTemplateVersionHistoryData(
     changeReason: entry.changeReason,
     snapshot: entry.snapshot as TemplateSnapshot,
     publishedAt: entry.publishedAt.toISOString(),
-    publishedBy: entry.publishedBy
+    publishedBy: entry.publishedBy,
+    savedEdit: entry.savedEdit
   }
 }
 
@@ -73,7 +76,8 @@ export async function getTemplateVersionHistory(
   try {
     const entries = await prisma.templateVersionHistory.findMany({
       where: { templateId },
-      orderBy: { version: 'desc' }
+      // Saved edits share a version number; the latest change comes first
+      orderBy: [{ version: 'desc' }, { publishedAt: 'desc' }]
     })
     return entries.map(toTemplateVersionHistoryData)
   } catch (error) {

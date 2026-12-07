@@ -16,12 +16,10 @@ import {
 // Module mocks
 // ---------------------------------------------------------------------------
 
-vi.mock('@/lib/auth', () => ({ authOptions: {} }))
-
 const { mockGetServerSession } = vi.hoisted(() => ({
   mockGetServerSession: vi.fn()
 }))
-vi.mock('next-auth', () => ({ getServerSession: mockGetServerSession }))
+vi.mock('@/lib/session', () => ({ getServerSession: mockGetServerSession }))
 
 const {
   mockGetByOwnerCompany,
@@ -394,7 +392,7 @@ describe('PATCH /api/customer/admin/templates/[id]', () => {
         reviewDueAt: '2027-03-30T00:00:00.000Z'
       }
       expect((await patch(body)).status).toBe(200)
-      expect(mockUpdate).toHaveBeenCalledWith('template_123', body)
+      expect(mockUpdate).toHaveBeenCalledWith('template_123', body, 'ca_1')
     })
 
     it('allows clearing the owner', async () => {
@@ -413,9 +411,11 @@ describe('PATCH /api/customer/admin/templates/[id]', () => {
     )
     const res = await updateTemplate(req, params('template_123'))
     expect(res.status).toBe(200)
-    expect(mockUpdate).toHaveBeenCalledWith('template_123', {
-      title: 'Updated'
-    })
+    expect(mockUpdate).toHaveBeenCalledWith(
+      'template_123',
+      { title: 'Updated' },
+      'ca_1'
+    )
   })
 })
 

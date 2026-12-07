@@ -7,15 +7,21 @@ import { GET, PATCH } from '../profile/route'
 // Module mocks
 // ---------------------------------------------------------------------------
 
-vi.mock('@/lib/auth', () => ({ authOptions: {} }))
-
 const { mockGetServerSession } = vi.hoisted(() => ({
   mockGetServerSession: vi.fn()
 }))
-vi.mock('next-auth', () => ({ getServerSession: mockGetServerSession }))
+vi.mock('@/lib/session', () => ({ getServerSession: mockGetServerSession }))
 
 const { mockPrisma, mockBcrypt } = vi.hoisted(() => {
   const mockPrisma = {
+    account: {
+      findFirst: vi.fn(),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      create: vi.fn()
+    },
+    session: {
+      deleteMany: vi.fn()
+    },
     user: {
       findUnique: vi.fn(),
       findMany: vi.fn(),
@@ -113,6 +119,7 @@ describe('GET /api/profile', () => {
     mockPrisma.customerCompany.findUnique.mockResolvedValue({
       name: 'Acme Corp'
     })
+    mockPrisma.account.findFirst.mockResolvedValue({ password: '$hashed' })
 
     const res = await GET()
     expect(res.status).toBe(200)
@@ -218,6 +225,7 @@ describe('PATCH /api/profile', () => {
     mockPrisma.user.findUnique
       .mockResolvedValueOnce({ ...BASE_USER, tenant: { ...BASE_TENANT } }) // permissions
       .mockResolvedValueOnce(BASE_USER) // updateUserProfile lookup
+    mockPrisma.account.findFirst.mockResolvedValue({ password: '$hashed' })
     mockBcrypt.compare.mockResolvedValue(false)
 
     const res = await PATCH(

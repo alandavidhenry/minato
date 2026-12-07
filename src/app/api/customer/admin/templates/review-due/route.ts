@@ -1,14 +1,13 @@
 import { NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
 
-import { authOptions } from '@/lib/auth'
+import { getServerSession } from '@/lib/session'
 import { getTemplatesDueForReview } from '@/lib/template-reviews'
 import { UserRole } from '@/types/rbac'
 
 // The company's own self-serve templates that are overdue or due for review
 // soon — backs the summary card and the notification bell.
 export async function GET() {
-  const session = await getServerSession(authOptions)
+  const session = await getServerSession()
   const roles = session?.user?.roles ?? []
 
   if (!roles.includes(UserRole.CUSTOMER_ADMIN)) {

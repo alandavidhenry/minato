@@ -13,10 +13,10 @@ jobs:
   send-reminders:
     name: Send Reminder Notifications
     runs-on: ubuntu-latest
-    environment: prod
+    environment: Production
     steps:
       - name: Trigger reminder cron endpoint
         run: |
           curl --fail-with-body -X GET \
-            "${{ vars.NEXTAUTH_URL }}/api/cron/reminders" \
+            "${{ vars.BETTER_AUTH_URL }}/api/cron/reminders" \
             -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"

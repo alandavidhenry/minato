@@ -1,10 +1,10 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useSession } from 'next-auth/react'
 import { useState, useRef, useCallback } from 'react'
 
 import { toast } from '@/components/ui/use-toast'
+import { useSession } from '@/lib/auth-client'
 
 import { CameraView } from './components/CameraView'
 import { FileDropzone } from './components/FileDropzone'

@@ -7,12 +7,10 @@ import { GET as listCompanyUsers } from '../admin/companies/[id]/users/route'
 // Module mocks
 // ---------------------------------------------------------------------------
 
-vi.mock('@/lib/auth', () => ({ authOptions: {} }))
-
 const { mockGetServerSession } = vi.hoisted(() => ({
   mockGetServerSession: vi.fn()
 }))
-vi.mock('next-auth', () => ({ getServerSession: mockGetServerSession }))
+vi.mock('@/lib/session', () => ({ getServerSession: mockGetServerSession }))
 
 const { mockGetUsersByCompany } = vi.hoisted(() => ({
   mockGetUsersByCompany: vi.fn()

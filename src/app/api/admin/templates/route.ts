@@ -1,23 +1,23 @@
 // src/app/api/admin/templates/route.ts
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
 
-import { authOptions } from '@/lib/auth'
 import {
   createDocumentTemplate,
   getAllDocumentTemplates
 } from '@/lib/document-templates'
 import { isValidReviewPeriod } from '@/lib/review-dates'
+import { getServerSession } from '@/lib/session'
+import { areEligibleReviewers } from '@/lib/template-approvals'
 import { ADMIN_ROLES } from '@/types/rbac'
 
 async function checkAdminPermission() {
-  const session = await getServerSession(authOptions)
+  const session = await getServerSession()
   const roles = session?.user?.roles ?? []
   return roles.some((r) => ADMIN_ROLES.includes(r))
 }
 
 async function getSessionUserId() {
-  const session = await getServerSession(authOptions)
+  const session = await getServerSession()
   return session?.user?.id
 }
 
@@ -61,12 +61,35 @@ export async function POST(request: NextRequest) {
       sourceDocBlobPath,
       sourceDocOriginalBlobPath,
       sourceDocFileName,
-      reviewPeriodMonths
+      reviewPeriodMonths,
+      reviewerIds
     } = await request.json()
 
     if (!title) {
       return NextResponse.json(
         { error: 'Missing required field: title' },
+        { status: 400 }
+      )
+    }
+
+    // Tenant library templates need a reviewer before they can be assigned
+    const requestedById = await getSessionUserId()
+    if (
+      !Array.isArray(reviewerIds) ||
+      reviewerIds.length === 0 ||
+      !reviewerIds.every((id) => typeof id === 'string')
+    ) {
+      return NextResponse.json(
+        { error: 'Select at least one reviewer for this template' },
+        { status: 400 }
+      )
+    }
+    if (!(await areEligibleReviewers(reviewerIds))) {
+      return NextResponse.json(
+        {
+          error:
+            'Selected reviewers are not eligible. Choose from the reviewers set in Settings.'
+        },
         { status: 400 }
       )
     }
@@ -94,7 +117,9 @@ export async function POST(request: NextRequest) {
       sourceDocFileName,
       reviewPeriodMonths,
       // The creator owns the review by default
-      reviewOwnerId: await getSessionUserId()
+      reviewOwnerId: requestedById,
+      reviewerIds,
+      requestedById: requestedById ?? undefined
     })
 
     if (!template) {

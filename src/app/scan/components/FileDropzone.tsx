@@ -1,10 +1,10 @@
 'use client'
 
 import { Cloud } from 'lucide-react'
-import { useSession } from 'next-auth/react'
 import { useRef } from 'react'
 
 import { Card, CardContent } from '@/components/ui/card'
+import { useSession } from '@/lib/auth-client'
 
 interface FileDropzoneProps {
   readonly isDragging: boolean

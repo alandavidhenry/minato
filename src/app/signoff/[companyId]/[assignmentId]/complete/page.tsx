@@ -1,7 +1,6 @@
 'use client'
 
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
-import { useSession } from 'next-auth/react'
 import { useEffect, useState } from 'react'
 
 import { FormFieldRenderer } from '@/components/form-field-renderer'
@@ -12,6 +11,7 @@ import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Separator } from '@/components/ui/separator'
 import { toast } from '@/components/ui/use-toast'
+import { useSession } from '@/lib/auth-client'
 import { isFieldVisible } from '@/lib/form-schema-utils'
 import type { ComprehensionQuestionForClient } from '@/types/comprehension-question'
 import type {

@@ -2,12 +2,12 @@
 
 import { Clock } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { useSession } from 'next-auth/react'
 import { useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/use-toast'
 import { VersionUploadModal } from '@/components/version-upload-modal'
+import { useSession } from '@/lib/auth-client'
 import { parseFileName } from '@/lib/version-manager'
 
 interface VersionCellProps {

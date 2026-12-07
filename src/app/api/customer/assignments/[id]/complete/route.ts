@@ -1,10 +1,8 @@
 // src/app/api/customer/assignments/[id]/complete/route.ts
 import { BlobServiceClient } from '@azure/storage-blob'
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
 
 import { getAssignmentWithTemplate } from '@/lib/assignments'
-import { authOptions } from '@/lib/auth'
 import {
   createCompletionRecord,
   updateCompletionBlobPath
@@ -17,6 +15,7 @@ import {
   getVisibleFormData
 } from '@/lib/form-validation'
 import { generateCompletionPDF } from '@/lib/pdf/completion-pdf'
+import { getServerSession } from '@/lib/session'
 import { isValidSignatureDataUrl } from '@/lib/signature'
 import { verifyPasswordById } from '@/lib/user-database'
 import { generateVersionId } from '@/lib/version-manager'
@@ -64,7 +63,7 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getServerSession(authOptions)
+  const session = await getServerSession()
   const roles = session?.user?.roles ?? []
 
   if (!roles.some((r) => CUSTOMER_ROLES.includes(r))) {

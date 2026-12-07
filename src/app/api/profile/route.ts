@@ -1,13 +1,13 @@
 import { NextRequest } from 'next/server'
-import { getServerSession } from 'next-auth'
 
 import { enrollUserInMatchingAssignments } from '@/lib/assignments'
-import { authOptions } from '@/lib/auth'
 import prisma from '@/lib/prisma'
+import { getServerSession } from '@/lib/session'
 import {
   DEFAULT_PROFILE_PERMISSIONS,
   getProfilePermissions,
   getUserById,
+  hasCredentialPassword,
   updateUserProfile
 } from '@/lib/user-database'
 import { CUSTOMER_ROLES, UserRole } from '@/types/rbac'
@@ -17,7 +17,7 @@ function isCustomerRole(roles: UserRole[]): boolean {
 }
 
 export async function GET() {
-  const session = await getServerSession(authOptions)
+  const session = await getServerSession()
   if (!session?.user?.id) {
     return Response.json({ error: 'Unauthorized' }, { status: 401 })
   }
@@ -50,14 +50,14 @@ export async function GET() {
       createdAt: user.createdAt,
       customerCompanyId: user.customerCompanyId,
       companyName,
-      hasPassword: !!user.passwordHash
+      hasPassword: await hasCredentialPassword(user.id)
     },
     permissions
   })
 }
 
 export async function PATCH(req: NextRequest) {
-  const session = await getServerSession(authOptions)
+  const session = await getServerSession()
   if (!session?.user?.id) {
     return Response.json({ error: 'Unauthorized' }, { status: 401 })
   }

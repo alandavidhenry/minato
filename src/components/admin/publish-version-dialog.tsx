@@ -3,6 +3,7 @@
 import { Loader2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
+import { TemplateReviewerSelect } from '@/components/template-reviewer-select'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -20,7 +21,9 @@ interface PublishVersionDialogProps {
   readonly onOpenChange: (open: boolean) => void
   readonly templateTitle: string
   readonly isSubmitting: boolean
-  readonly onConfirm: (changeReason: string) => void
+  // Set on tenant-library templates: the new version waits for a reviewer's approval
+  readonly reviewersEndpoint?: string
+  readonly onConfirm: (changeReason: string, reviewerIds: string[]) => void
 }
 
 export function PublishVersionDialog({
@@ -28,28 +31,42 @@ export function PublishVersionDialog({
   onOpenChange,
   templateTitle,
   isSubmitting,
+  reviewersEndpoint,
   onConfirm
 }: PublishVersionDialogProps) {
   const [changeReason, setChangeReason] = useState('')
+  const [reviewerIds, setReviewerIds] = useState<string[]>([])
 
   useEffect(() => {
-    if (open) setChangeReason('')
+    if (open) {
+      setChangeReason('')
+      setReviewerIds([])
+    }
   }, [open])
 
+  const needsReviewers = Boolean(reviewersEndpoint)
+  const canConfirm =
+    changeReason.trim().length > 0 &&
+    (!needsReviewers || reviewerIds.length > 0)
+
   function handleConfirm() {
-    if (!changeReason.trim()) return
-    onConfirm(changeReason.trim())
+    if (!canConfirm) return
+    onConfirm(changeReason.trim(), reviewerIds)
   }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className='sm:max-w-[480px]'>
         <DialogHeader>
-          <DialogTitle>Publish New Version</DialogTitle>
+          <DialogTitle>
+            {needsReviewers
+              ? 'Submit New Version for Review'
+              : 'Publish New Version'}
+          </DialogTitle>
           <DialogDescription>
-            Publishing a new version of &quot;{templateTitle}&quot; will create
-            fresh assignment cycles for all currently assigned companies. Old
-            completions remain as historical records.
+            {needsReviewers
+              ? `A reviewer must approve the new version of "${templateTitle}" before it is published. Once approved, fresh assignment cycles are created for all currently assigned companies.`
+              : `Publishing a new version of "${templateTitle}" will create fresh assignment cycles for all currently assigned companies. Old completions remain as historical records.`}
           </DialogDescription>
         </DialogHeader>
 
@@ -69,6 +86,23 @@ export function PublishVersionDialog({
           </p>
         </div>
 
+        {needsReviewers && reviewersEndpoint && (
+          <div className='grid gap-2 py-2'>
+            <Label htmlFor='publish-reviewers'>Reviewers</Label>
+            <TemplateReviewerSelect
+              id='publish-reviewers'
+              endpoint={reviewersEndpoint}
+              value={reviewerIds}
+              onChange={setReviewerIds}
+              disabled={isSubmitting}
+            />
+            <p className='text-xs text-muted-foreground'>
+              Any one selected reviewer can approve it. You cannot approve your
+              own change.
+            </p>
+          </div>
+        )}
+
         <DialogFooter>
           <Button
             type='button'
@@ -81,13 +115,15 @@ export function PublishVersionDialog({
           <Button
             type='button'
             onClick={handleConfirm}
-            disabled={isSubmitting || !changeReason.trim()}
+            disabled={isSubmitting || !canConfirm}
           >
             {isSubmitting ? (
               <>
                 <Loader2 className='mr-2 h-4 w-4 animate-spin' />
-                Publishing...
+                {needsReviewers ? 'Submitting...' : 'Publishing...'}
               </>
+            ) : needsReviewers ? (
+              'Submit for review'
             ) : (
               'Publish'
             )}

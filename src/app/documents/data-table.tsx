@@ -10,7 +10,6 @@ import {
   useTable
 } from '@tanstack/react-table'
 import { Trash2 } from 'lucide-react'
-import { useSession } from 'next-auth/react'
 import { useState } from 'react'
 
 import { documentTableFeatures } from '@/app/documents/table-features'
@@ -28,6 +27,7 @@ import {
 } from '@/components/ui/table'
 import { toast } from '@/components/ui/use-toast'
 import { useMediaQuery } from '@/hooks/use-media-query'
+import { useSession } from '@/lib/auth-client'
 
 interface DataTableProps<TData extends RowData> {
   readonly columns: ColumnDef<typeof documentTableFeatures, TData>[]

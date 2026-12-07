@@ -1,50 +1,32 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import {
-  ActivityType,
-  getActivityLogs,
-  initActivityLogsTable,
-  logActivity
-} from '../activity-logger'
+import { ActivityType, getActivityLogs, logActivity } from '../activity-logger'
 
-function asyncOf<T>(...items: T[]) {
-  return (async function* () {
-    for (const item of items) yield item
-  })()
-}
-
-const { mockTableClient } = vi.hoisted(() => {
-  const mockTableClient = {
-    createTable: vi.fn(),
-    createEntity: vi.fn(),
-    listEntities: vi.fn(),
-    deleteEntity: vi.fn()
-  }
-  return { mockTableClient }
-})
-
-vi.mock('@azure/data-tables', () => ({
-  TableClient: {
-    fromConnectionString: vi.fn(() => mockTableClient)
+const { mockActivityLog } = vi.hoisted(() => ({
+  mockActivityLog: {
+    create: vi.fn(),
+    findMany: vi.fn()
   }
 }))
 
-beforeEach(() => {
-  vi.clearAllMocks()
-  mockTableClient.listEntities.mockReturnValue(asyncOf())
+vi.mock('@/lib/prisma', () => ({
+  default: { activityLog: mockActivityLog }
+}))
+
+const row = (overrides: Record<string, unknown> = {}) => ({
+  id: 'log-1',
+  userId: 'user-1',
+  userName: 'Alice',
+  fileName: 'doc.pdf',
+  activityType: ActivityType.VIEW,
+  ipAddress: '127.0.0.1',
+  timestamp: new Date('2024-06-01T10:00:00.000Z'),
+  ...overrides
 })
 
-describe('initActivityLogsTable', () => {
-  it('creates the table successfully', async () => {
-    mockTableClient.createTable.mockResolvedValue({})
-    await expect(initActivityLogsTable()).resolves.toBeUndefined()
-    expect(mockTableClient.createTable).toHaveBeenCalledOnce()
-  })
-
-  it('silently ignores a 409 (table already exists)', async () => {
-    mockTableClient.createTable.mockRejectedValue({ statusCode: 409 })
-    await expect(initActivityLogsTable()).resolves.toBeUndefined()
-  })
+beforeEach(() => {
+  vi.clearAllMocks()
+  mockActivityLog.findMany.mockResolvedValue([])
 })
 
 describe('logActivity', () => {
@@ -55,116 +37,120 @@ describe('logActivity', () => {
     activityType: ActivityType.UPLOAD
   }
 
-  it('creates an entity and returns the logged activity', async () => {
-    mockTableClient.createEntity.mockResolvedValue({})
+  it('creates a row and returns the logged activity', async () => {
+    mockActivityLog.create.mockResolvedValue(
+      row({
+        id: 'new-id',
+        fileName: 'report.pdf',
+        activityType: ActivityType.UPLOAD,
+        ipAddress: ''
+      })
+    )
 
     const result = await logActivity(baseActivity)
 
-    expect(mockTableClient.createEntity).toHaveBeenCalledOnce()
-    const entityArg = mockTableClient.createEntity.mock.calls[0][0]
-    expect(entityArg.partitionKey).toBe('user-1')
-    expect(entityArg.userId).toBe('user-1')
-    expect(entityArg.fileName).toBe('report.pdf')
-    expect(entityArg.activityType).toBe(ActivityType.UPLOAD)
-
-    expect(result).toMatchObject({
+    expect(mockActivityLog.create).toHaveBeenCalledWith({
+      data: {
+        userId: 'user-1',
+        userName: 'Alice',
+        fileName: 'report.pdf',
+        activityType: ActivityType.UPLOAD,
+        ipAddress: ''
+      }
+    })
+    expect(result).toEqual({
+      id: 'new-id',
       userId: 'user-1',
       userName: 'Alice',
       fileName: 'report.pdf',
-      activityType: ActivityType.UPLOAD
+      activityType: ActivityType.UPLOAD,
+      timestamp: '2024-06-01T10:00:00.000Z'
     })
-    expect(result?.id).toBeTruthy()
-    expect(result?.timestamp).toBeTruthy()
   })
 
-  it('returns null when the Azure write fails', async () => {
-    mockTableClient.createEntity.mockRejectedValue(new Error('network error'))
-    const result = await logActivity(baseActivity)
-    expect(result).toBeNull()
+  it('stores the supplied ipAddress', async () => {
+    mockActivityLog.create.mockResolvedValue(row())
+    await logActivity({ ...baseActivity, ipAddress: '10.0.0.5' })
+    expect(mockActivityLog.create.mock.calls[0][0].data.ipAddress).toBe(
+      '10.0.0.5'
+    )
+  })
+
+  it('falls back to unknown-user when userId is empty', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    mockActivityLog.create.mockResolvedValue(row({ userId: 'unknown-user' }))
+
+    await logActivity({ ...baseActivity, userId: '' })
+
+    expect(mockActivityLog.create.mock.calls[0][0].data.userId).toBe(
+      'unknown-user'
+    )
+    expect(errorSpy).toHaveBeenCalledWith('Missing userId in activity log')
+    errorSpy.mockRestore()
+  })
+
+  it('returns null when the write fails', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    mockActivityLog.create.mockRejectedValue(new Error('db down'))
+
+    await expect(logActivity(baseActivity)).resolves.toBeNull()
+    errorSpy.mockRestore()
   })
 })
 
 describe('getActivityLogs', () => {
   it('returns an empty array when no logs exist', async () => {
-    const logs = await getActivityLogs()
-    expect(logs).toEqual([])
+    await expect(getActivityLogs()).resolves.toEqual([])
   })
 
-  it('maps table entities to ActivityLog objects', async () => {
-    const entity = {
-      rowKey: 'log-1',
-      userId: 'user-1',
-      userName: 'Alice',
-      fileName: 'doc.pdf',
-      activityType: ActivityType.VIEW,
-      timestamp: '2024-06-01T10:00:00.000Z',
-      ipAddress: '127.0.0.1'
-    }
-    mockTableClient.listEntities.mockReturnValue(asyncOf(entity))
+  it('maps rows to ActivityLog objects with ISO timestamps', async () => {
+    mockActivityLog.findMany.mockResolvedValue([row()])
 
     const logs = await getActivityLogs()
 
-    expect(logs).toHaveLength(1)
-    expect(logs[0]).toEqual({
-      id: 'log-1',
-      userId: 'user-1',
-      userName: 'Alice',
-      fileName: 'doc.pdf',
-      activityType: ActivityType.VIEW,
-      timestamp: '2024-06-01T10:00:00.000Z',
-      ipAddress: '127.0.0.1'
-    })
-  })
-
-  it('sorts logs newest first', async () => {
-    const older = {
-      rowKey: 'a',
-      userId: 'u',
-      userName: 'U',
-      fileName: 'f',
-      activityType: ActivityType.VIEW,
-      timestamp: '2024-01-01T00:00:00.000Z',
-      ipAddress: ''
-    }
-    const newer = {
-      rowKey: 'b',
-      userId: 'u',
-      userName: 'U',
-      fileName: 'f',
-      activityType: ActivityType.DOWNLOAD,
-      timestamp: '2024-06-01T00:00:00.000Z',
-      ipAddress: ''
-    }
-    mockTableClient.listEntities.mockReturnValue(asyncOf(older, newer))
-
-    const logs = await getActivityLogs()
-
-    expect(logs[0].id).toBe('b')
-    expect(logs[1].id).toBe('a')
-  })
-
-  it('escapes single quotes in filter values to prevent OData injection', async () => {
-    await getActivityLogs({ userId: "user' or PartitionKey eq 'x" })
-    expect(mockTableClient.listEntities).toHaveBeenCalledWith({
-      queryOptions: {
-        filter: "PartitionKey eq 'user'' or PartitionKey eq ''x'"
+    expect(logs).toEqual([
+      {
+        id: 'log-1',
+        userId: 'user-1',
+        userName: 'Alice',
+        fileName: 'doc.pdf',
+        activityType: ActivityType.VIEW,
+        timestamp: '2024-06-01T10:00:00.000Z',
+        ipAddress: '127.0.0.1'
       }
-    })
+    ])
   })
 
-  it('filters by userId in filters object', async () => {
+  it('orders by timestamp, newest first', async () => {
+    await getActivityLogs()
+    expect(mockActivityLog.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ orderBy: { timestamp: 'desc' } })
+    )
+  })
+
+  it('passes no where clause when there are no filters', async () => {
+    await getActivityLogs()
+    expect(mockActivityLog.findMany.mock.calls[0][0].where).toEqual({})
+  })
+
+  it('filters by userId', async () => {
     await getActivityLogs({ userId: 'user-1' })
-    expect(mockTableClient.listEntities).toHaveBeenCalledWith({
-      queryOptions: { filter: "PartitionKey eq 'user-1'" }
+    expect(mockActivityLog.findMany.mock.calls[0][0].where).toEqual({
+      userId: 'user-1'
     })
   })
 
   it('filters by multiple userIds', async () => {
     await getActivityLogs({ userIds: ['user-1', 'user-2'] })
-    expect(mockTableClient.listEntities).toHaveBeenCalledWith({
-      queryOptions: {
-        filter: "(PartitionKey eq 'user-1' or PartitionKey eq 'user-2')"
-      }
+    expect(mockActivityLog.findMany.mock.calls[0][0].where).toEqual({
+      userId: { in: ['user-1', 'user-2'] }
+    })
+  })
+
+  it('prefers userId over userIds when both are given', async () => {
+    await getActivityLogs({ userId: 'user-1', userIds: ['user-2'] })
+    expect(mockActivityLog.findMany.mock.calls[0][0].where).toEqual({
+      userId: 'user-1'
     })
   })
 
@@ -173,11 +159,18 @@ describe('getActivityLogs', () => {
       startDate: '2024-01-01T00:00:00.000Z',
       endDate: '2024-01-31T23:59:59.999Z'
     })
-    expect(mockTableClient.listEntities).toHaveBeenCalledWith({
-      queryOptions: {
-        filter:
-          "timestamp ge '2024-01-01T00:00:00.000Z' and timestamp le '2024-01-31T23:59:59.999Z'"
+    expect(mockActivityLog.findMany.mock.calls[0][0].where).toEqual({
+      timestamp: {
+        gte: new Date('2024-01-01T00:00:00.000Z'),
+        lte: new Date('2024-01-31T23:59:59.999Z')
       }
+    })
+  })
+
+  it('applies only the start bound when endDate is absent', async () => {
+    await getActivityLogs({ startDate: '2024-01-01T00:00:00.000Z' })
+    expect(mockActivityLog.findMany.mock.calls[0][0].where).toEqual({
+      timestamp: { gte: new Date('2024-01-01T00:00:00.000Z') }
     })
   })
 
@@ -186,21 +179,17 @@ describe('getActivityLogs', () => {
       userId: 'user-1',
       startDate: '2024-01-01T00:00:00.000Z'
     })
-    expect(mockTableClient.listEntities).toHaveBeenCalledWith({
-      queryOptions: {
-        filter:
-          "PartitionKey eq 'user-1' and timestamp ge '2024-01-01T00:00:00.000Z'"
-      }
+    expect(mockActivityLog.findMany.mock.calls[0][0].where).toEqual({
+      userId: 'user-1',
+      timestamp: { gte: new Date('2024-01-01T00:00:00.000Z') }
     })
   })
 
-  it('returns empty array when the query throws', async () => {
-    mockTableClient.listEntities.mockReturnValue({
-      [Symbol.asyncIterator]: () => ({
-        next: () => Promise.reject(new Error('fail'))
-      })
-    })
-    const logs = await getActivityLogs()
-    expect(logs).toEqual([])
+  it('returns an empty array when the query throws', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    mockActivityLog.findMany.mockRejectedValue(new Error('fail'))
+
+    await expect(getActivityLogs()).resolves.toEqual([])
+    errorSpy.mockRestore()
   })
 })

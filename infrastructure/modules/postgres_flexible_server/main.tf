@@ -12,7 +12,7 @@
 # `prisma migrate deploy` against the new server, apply.
 #
 # Exists as a paid backup/scale-up path alongside the free Neon tier — see
-# "Free Tier Architecture" in future-considerations.md. Suitable for scaling
+# "Optional module" in docs/infrastructure/operations.md. Suitable for scaling
 # beyond Neon's free compute-hour quota: Burstable/General Purpose/Memory
 # Optimized tiers all the way up to dozens of vCores, read replicas, and
 # zone-redundant HA, without changing anything else about the app.

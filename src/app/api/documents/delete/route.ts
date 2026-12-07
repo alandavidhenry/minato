@@ -1,8 +1,8 @@
 // src/app/api/documents/delete/route.ts
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
 
 import { getFileManager } from '@/lib/file-system'
+import { getServerSession } from '@/lib/session'
 
 interface DeleteRequestBody {
   items?: Array<{

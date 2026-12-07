@@ -1,9 +1,9 @@
 // src/app/api/documents/download/route.ts
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
 
 import { logActivity, ActivityType } from '@/lib/activity-logger'
 import { getFileManager } from '@/lib/file-system'
+import { getServerSession } from '@/lib/session'
 
 export async function GET(request: NextRequest) {
   const session = await getServerSession()

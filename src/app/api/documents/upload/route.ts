@@ -1,9 +1,9 @@
 // src/app/api/documents/upload/route.ts
 import { BlobServiceClient } from '@azure/storage-blob'
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
 
 import { logActivity, ActivityType } from '@/lib/activity-logger'
+import { getServerSession } from '@/lib/session'
 import {
   parseFileName,
   createVersionedFileName,

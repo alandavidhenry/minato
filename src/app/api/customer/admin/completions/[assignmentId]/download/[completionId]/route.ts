@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
 
-import { authOptions } from '@/lib/auth'
 import prisma from '@/lib/prisma'
+import { getServerSession } from '@/lib/session'
 import { generateSasToken } from '@/lib/storage'
 import { UserRole } from '@/types/rbac'
 
@@ -12,7 +11,7 @@ export async function GET(
     params
   }: { params: Promise<{ assignmentId: string; completionId: string }> }
 ) {
-  const session = await getServerSession(authOptions)
+  const session = await getServerSession()
   const roles = session?.user?.roles ?? []
 
   if (!roles.includes(UserRole.CUSTOMER_ADMIN)) {

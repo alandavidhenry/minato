@@ -16,7 +16,7 @@ export async function POST(request: Request) {
     const user = await getUserByEmail(email.toLowerCase().trim())
     if (user?.email) {
       const token = await createResetToken(user.email)
-      const resetUrl = `${process.env.NEXTAUTH_URL}/auth/reset-password?token=${token}`
+      const resetUrl = `${process.env.BETTER_AUTH_URL}/auth/reset-password?token=${token}`
 
       const client = new EmailClient(
         process.env.AZURE_COMMUNICATION_CONNECTION_STRING!

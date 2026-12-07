@@ -76,7 +76,7 @@ const TARGET = {
 beforeEach(() => {
   vi.clearAllMocks()
   process.env.CRON_SECRET = 'test-secret'
-  process.env.NEXTAUTH_URL = 'https://portal.example.com'
+  process.env.BETTER_AUTH_URL = 'https://portal.example.com'
   mockGetAssignmentsNeedingReminders.mockResolvedValue([])
   mockRenewExpiringCompletions.mockResolvedValue([])
   mockGetReviewReminders.mockResolvedValue([])

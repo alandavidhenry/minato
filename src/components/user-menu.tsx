@@ -2,7 +2,6 @@
 
 import { LogOut, User } from 'lucide-react'
 import Link from 'next/link'
-import { signIn, signOut, useSession } from 'next-auth/react'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -13,6 +12,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { signOut, useSession } from '@/lib/auth-client'
 
 function initials(name: string | null | undefined) {
   if (!name) return '?'
@@ -27,7 +27,11 @@ export function UserMenu() {
   const { data: session } = useSession()
 
   if (!session?.user) {
-    return <Button onClick={() => signIn()}>Sign In</Button>
+    return (
+      <Button asChild>
+        <Link href='/auth/signin'>Sign In</Link>
+      </Button>
+    )
   }
 
   return (

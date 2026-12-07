@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 
+import { TemplateReviewersSettings } from '@/components/admin/template-reviewers-settings'
 import { PageHeader } from '@/components/page-header'
 import { Button } from '@/components/ui/button'
 import {
@@ -302,6 +303,9 @@ export default function AdminSettingsPage() {
           <TabsTrigger value='retention'>Data Retention</TabsTrigger>
           <TabsTrigger value='renewals'>Renewals</TabsTrigger>
           <TabsTrigger value='reviews'>Reviews</TabsTrigger>
+          <TabsTrigger value='template-reviewers'>
+            Template Reviewers
+          </TabsTrigger>
         </TabsList>
 
         {/* General Settings */}
@@ -807,6 +811,10 @@ export default function AdminSettingsPage() {
               </CardFooter>
             </form>
           </Card>
+        </TabsContent>
+
+        <TabsContent value='template-reviewers'>
+          <TemplateReviewersSettings />
         </TabsContent>
       </Tabs>
     </div>

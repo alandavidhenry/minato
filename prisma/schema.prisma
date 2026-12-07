@@ -19,13 +19,13 @@ datasource db {
 // ---------------------------------------------------------------------------
 
 model Tenant {
-  id                        String   @id @default(cuid())
-  name                      String
-  createdAt                 DateTime @default(now())
-  profilePermissions        Json? // ProfilePermissions: which fields customer users may self-edit
-  renewalLeadDays           Int      @default(30) // recurring sign-offs: how many days before expiry the next cycle opens and "Expiring soon" is flagged
-  reviewPeriodMonths        Int      @default(12) // default months between template reviews for newly created templates
-  completionRetentionYears  Int      @default(5) // years a signed CompletionRecord must be retained before an admin may delete it (UK H&S guidance: 3-5 years)
+  id                       String   @id @default(cuid())
+  name                     String
+  createdAt                DateTime @default(now())
+  profilePermissions       Json? // ProfilePermissions: which fields customer users may self-edit
+  renewalLeadDays          Int      @default(30) // recurring sign-offs: how many days before expiry the next cycle opens and "Expiring soon" is flagged
+  reviewPeriodMonths       Int      @default(12) // default months between template reviews for newly created templates
+  completionRetentionYears Int      @default(5) // years a signed CompletionRecord must be retained before an admin may delete it (UK H&S guidance: 3-5 years)
 
   users             User[]
   customerCompanies CustomerCompany[]
@@ -40,26 +40,83 @@ model Tenant {
 // ---------------------------------------------------------------------------
 
 model User {
-  id                String   @id @default(cuid())
-  email             String?  @unique // null for no-email workers who sign off via kiosk
-  displayName       String
-  passwordHash      String? // null for no-email workers (no login possible)
-  role              String   @default("Customer User")
-  jobRole           String? // freeform job role string used for assignment filtering
-  lineManagerId     String? // no-email workers point to their manager for email routing
-  employeeNumber    String? // optional kiosk sign-off identity confirmation (P8)
-  dateOfBirth       DateTime? @db.Date // optional kiosk sign-off identity confirmation (P8); either this or employeeNumber, not both required
-  createdAt         DateTime @default(now())
-  tenantId          String? // null = default single-tenant; required when multi-tenancy is enforced
-  customerCompanyId String? // null for consultancy staff; required for customer-role users
+  id                 String    @id @default(cuid())
+  email              String?   @unique // null for no-email workers who sign off via kiosk
+  displayName        String
+  role               String    @default("Customer User")
+  jobRole            String? // freeform job role string used for assignment filtering
+  lineManagerId      String? // no-email workers point to their manager for email routing
+  employeeNumber     String? // optional kiosk sign-off identity confirmation (P8)
+  dateOfBirth        DateTime? @db.Date // optional kiosk sign-off identity confirmation (P8); either this or employeeNumber, not both required
+  createdAt          DateTime  @default(now())
+  tenantId           String? // null = default single-tenant; required when multi-tenancy is enforced
+  customerCompanyId  String? // null for consultancy staff; required for customer-role users
+  canReviewTemplates Boolean   @default(false) // staff admin selectable as a reviewer for tenant-library templates
+  emailVerified      Boolean   @default(false) // Better Auth column; not enforced (no verification flow yet)
+  image              String? // Better Auth column; unused
+  updatedAt          DateTime  @updatedAt
 
-  tenant          Tenant?            @relation(fields: [tenantId], references: [id])
-  customerCompany CustomerCompany?   @relation(fields: [customerCompanyId], references: [id])
-  lineManager     User?              @relation("LineManagement", fields: [lineManagerId], references: [id])
-  directReports   User[]             @relation("LineManagement")
-  passwordReset   PasswordReset?
-  completions     CompletionRecord[]
-  userAssignments Assignment[]       @relation("UserAssignment")
+  tenant                Tenant?                  @relation(fields: [tenantId], references: [id])
+  templateChangeReviews TemplateChangeReviewer[]
+  customerCompany       CustomerCompany?         @relation(fields: [customerCompanyId], references: [id])
+  lineManager           User?                    @relation("LineManagement", fields: [lineManagerId], references: [id])
+  directReports         User[]                   @relation("LineManagement")
+  passwordReset         PasswordReset?
+  sessions              Session[]
+  accounts              Account[]
+  completions           CompletionRecord[]
+  userAssignments       Assignment[]             @relation("UserAssignment")
+}
+
+// ---------------------------------------------------------------------------
+// Better Auth (src/lib/auth.ts). Tables follow Better Auth's schema. Credential
+// passwords live in Account (providerId "credential"), not on User.
+// ---------------------------------------------------------------------------
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
 }
 
 // ---------------------------------------------------------------------------
@@ -78,18 +135,37 @@ model PasswordReset {
 }
 
 // ---------------------------------------------------------------------------
+// Activity log (audit trail)
+// Append-only. Not foreign-keyed to User so entries survive user deletion.
+// Replaced the Azure Table Storage `activityLogs` table.
+// ---------------------------------------------------------------------------
+
+model ActivityLog {
+  id           String   @id @default(cuid())
+  userId       String
+  userName     String
+  fileName     String
+  activityType String
+  ipAddress    String   @default("")
+  timestamp    DateTime @default(now())
+
+  @@index([userId, timestamp])
+  @@index([timestamp])
+}
+
+// ---------------------------------------------------------------------------
 // Document model
 // templates → assignments → completions
 // ---------------------------------------------------------------------------
 
 // A client business served by the consultancy.
 model CustomerCompany {
-  id         String   @id @default(cuid())
-  name       String
-  tenantId   String?
-  folderPath String? // blob storage folder path; auto-set on creation
+  id                 String   @id @default(cuid())
+  name               String
+  tenantId           String?
+  folderPath         String? // blob storage folder path; auto-set on creation
   reviewPeriodMonths Int? // company's own default review period for its self-serve templates; null = inherit the tenant default
-  createdAt  DateTime @default(now())
+  createdAt          DateTime @default(now())
 
   tenant         Tenant?            @relation(fields: [tenantId], references: [id])
   users          User[]
@@ -113,34 +189,72 @@ model CustomerCompany {
 // tamper evidence); sourceDocOriginalBlobPath retains the Word file so it can
 // still be edited when the template is renewed.
 model DocumentTemplate {
-  id                        String   @id @default(cuid())
+  id                        String    @id @default(cuid())
   title                     String
   description               String?
   blobPath                  String? // path in Azure Blob Storage; null for form-only templates
   formSchema                Json? // array of FormField; null means no form fields defined
   questions                 Json? // array of ComprehensionQuestion; null means no questions defined
-  version                   Int      @default(1) // incremented each time a new version is published
+  version                   Int       @default(1) // incremented each time a new version is published
   tenantId                  String?
   ownerCompanyId            String? // set when created by a company admin via the self-serve portal
-  category                  String   @default("General") // 'COSHH' | 'Fire Safety' | 'First Aid' | 'General' | 'Manual Handling' | 'Other' | 'PPE' | 'Risk Assessment'
-  sourceType                String   @default("form") // 'form' | 'upload'
+  category                  String    @default("General") // 'COSHH' | 'Fire Safety' | 'First Aid' | 'General' | 'Manual Handling' | 'Other' | 'PPE' | 'Risk Assessment'
+  sourceType                String    @default("form") // 'form' | 'upload'
   uploadMode                String? // 'read-only' | 'fill-and-return'; upload templates only
   sourceDocBlobPath         String? // converted, served PDF; upload templates only
   sourceDocOriginalBlobPath String? // retained Word original, for renewal edits; upload templates only
   sourceDocFileName         String? // original filename, for display; upload templates only
   reviewDueAt               DateTime? // next scheduled review (default 12 months after publish); reset by publishing a version or "Reviewed - no changes"
-  reviewPeriodMonths        Int      @default(12) // months between reviews; used to set reviewDueAt on create/publish/review
+  reviewPeriodMonths        Int       @default(12) // months between reviews; used to set reviewDueAt on create/publish/review
   reviewOwnerId             String? // userId of the admin responsible for the review; receives the 30/7/0-day reminder emails
   lastReviewedAt            DateTime? // when the template was last reviewed or re-published
   lastReviewReminderAt      DateTime? // when the owner was last emailed about this review; cleared whenever the review date is reset
-  createdAt                 DateTime @default(now())
-  updatedAt                 DateTime @updatedAt
+  approvalStatus            String    @default("approved") // 'pending-review' | 'approved'; tenant templates start pending until a reviewer approves the first publish or each new version
+  approvedAt                DateTime? // when the current content was last approved by a reviewer
+  approvedById              String? // userId of the reviewer who approved
+  changeReason              String? // reason given for the change that produced the current version; archived onto its history entry when the next version is published
+  createdAt                 DateTime  @default(now())
+  updatedAt                 DateTime  @updatedAt
 
   tenant         Tenant?                  @relation(fields: [tenantId], references: [id])
   ownerCompany   CustomerCompany?         @relation(fields: [ownerCompanyId], references: [id])
   assignments    Assignment[]
   versionHistory TemplateVersionHistory[]
   reviews        TemplateReview[]
+  changeRequests TemplateChangeRequest[]
+}
+
+// A change to a tenant-library template that needs a reviewer's approval
+// before it takes effect. kind 'create' = the template's first publish (the
+// row already exists; approval just makes it assignable). kind 'new-version' =
+// a later version, whose payload is applied by publishNewTemplateVersion on
+// approval. At most one pending request per template (enforced in code).
+model TemplateChangeRequest {
+  id            String    @id @default(cuid())
+  templateId    String
+  kind          String // 'create' | 'new-version'
+  payload       Json? // new-version only: { changeReason, updates } as submitted
+  status        String    @default("pending") // 'pending' | 'approved'
+  requestedById String?
+  requestedAt   DateTime  @default(now())
+  decidedAt     DateTime?
+  decidedById   String? // reviewer who approved
+
+  template  DocumentTemplate         @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  reviewers TemplateChangeReviewer[]
+}
+
+// One row per reviewer selected on a change request. Any one of them approving
+// completes the request (GitHub-style: first approval wins).
+model TemplateChangeReviewer {
+  id         String @id @default(cuid())
+  requestId  String
+  reviewerId String
+
+  request  TemplateChangeRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  reviewer User                  @relation(fields: [reviewerId], references: [id], onDelete: Cascade)
+
+  @@unique([requestId, reviewerId])
 }
 
 // Audit entry for a "Reviewed - no changes" sign-off on a template. Does not
@@ -164,10 +278,11 @@ model TemplateVersionHistory {
   id           String   @id @default(cuid())
   templateId   String
   version      Int
-  changeReason String? // reason the admin gave for replacing this version
+  changeReason String? // reason the admin gave for the change that produced this version
   snapshot     Json // {title, description, formSchema, questions} as they were at this version
   publishedAt  DateTime @default(now())
-  publishedBy  String? // userId of the admin who published the next version
+  publishedBy  String? // userId of the admin who published the next version (or saved the edit)
+  savedEdit    Boolean  @default(false) // true = snapshot taken by a plain Save (same version, no re-sign)
 
   template DocumentTemplate @relation(fields: [templateId], references: [id])
 }
@@ -207,10 +322,10 @@ model Assignment {
 // converted PDF and retained original, mirroring DocumentTemplate's source
 // doc fields. Null for form-based templates and read-only upload templates.
 model CompletionRecord {
-  id                        String   @id @default(cuid())
+  id                        String    @id @default(cuid())
   assignmentId              String
   signedById                String // User.id of the signer
-  signedAt                  DateTime @default(now())
+  signedAt                  DateTime  @default(now())
   blobPath                  String? // path to signed PDF in Azure Blob Storage; null until PDF generation is built
   formData                  Json? // structured form data; populated when Document Intelligence is added
   submittedBlobPath         String? // employee's filled copy, converted to PDF; fill-and-return only
