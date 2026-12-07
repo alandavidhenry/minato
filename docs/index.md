@@ -22,6 +22,8 @@ Read only the file for the area you are changing. Each file is short.
 | Product gaps and feature ideas                                      | [roadmap/core-gaps.md](./roadmap/core-gaps.md)                                   |
 | Competitor features and automations                                 | [roadmap/market-and-automations.md](./roadmap/market-and-automations.md)         |
 | SaaS prerequisites, pricing, tiers                                  | [roadmap/saas-and-pricing.md](./roadmap/saas-and-pricing.md)                     |
+| Evotix and EcoOnline review: features, pricing, gaps                | [roadmap/competitor-review.md](./roadmap/competitor-review.md)                   |
+| Small-market plan, risk assessment library (proposal)               | [roadmap/plan-small-market.md](./roadmap/plan-small-market.md)                   |
 | Phased plan, open product questions                                 | [roadmap/phases.md](./roadmap/phases.md)                                         |
 | Why a past decision was made                                        | [decisions/README.md](./decisions/README.md) (reference only)                    |
 
