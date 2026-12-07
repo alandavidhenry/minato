@@ -75,39 +75,9 @@ The Client Administrator is responsible for:
 
 ## Environment Variables
 
-Local values go in `.env.local` (copy `.env.example`). Deployed values are not set by hand: Terraform writes them to the App Service, with secrets pulled from Key Vault. Full provisioning steps are in [`docs/infrastructure/provisioning.md`](docs/infrastructure/provisioning.md).
+Local values go in `.env.local`, copied from `.env.example`. [`docs/architecture/environment-variables.md`](docs/architecture/environment-variables.md) lists every variable: what it does, what to set locally, and where it comes from when deployed (Terraform or Key Vault).
 
-| Variable                                                          | Purpose                                                                                 | Local dev                                                | Deployed                            |
-| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------- | -------------------------------------------------------- | ----------------------------------- |
-| `DATABASE_URL`                                                    | PostgreSQL connection string                                                            | Required (`docker:up` Postgres)                          | Key Vault (Neon)                    |
-| `BETTER_AUTH_SECRET`                                              | Signs Better Auth sessions. Changing it signs everyone out.                             | Required. Generate with `openssl rand -base64 32`        | Key Vault (`nextauth_secret`)       |
-| `BETTER_AUTH_URL`                                                 | Public base URL of the app. Used in email links and by the reminders cron call.         | Required (`http://localhost:3000`)                       | Terraform (App Service URL)         |
-| `DEFAULT_ADMIN_EMAIL`                                             | Email that `scripts/seed-admin.js` makes a tenant admin                                 | Required for seeding                                     | Terraform `default_admin_email`     |
-| `AZURE_STORAGE_CONNECTION_STRING`                                 | Blob Storage connection string                                                          | Required (Azurite's well-known string in `.env.example`) | Key Vault                           |
-| `AZURE_STORAGE_CONTAINER_NAME`                                    | Blob container for documents                                                            | Required (`documents`)                                   | Terraform `storage_container`       |
-| `AZURE_STORAGE_PROXY_HOST`                                        | Blob host used by the document proxy routes                                             | Required (`127.0.0.1:10000`)                             | Terraform `extra_app_settings`      |
-| `USE_AZURITE`                                                     | `true` points Blob Storage at Azurite                                                   | `true`                                                   | Not set                             |
-| `GOTENBERG_URL`                                                   | Word→PDF conversion service                                                             | Required (`http://localhost:3001`)                       | Terraform (Gotenberg Container App) |
-| `GOTENBERG_BASIC_AUTH_USERNAME` / `GOTENBERG_BASIC_AUTH_PASSWORD` | Basic auth for Gotenberg                                                                | Not set                                                  | Key Vault                           |
-| `AZURE_COMMUNICATION_CONNECTION_STRING`                           | Azure Communication Services email (password reset, notifications)                      | Optional                                                 | Key Vault                           |
-| `ACS_SENDER_ADDRESS`                                              | Sender address, `DoNotReply@<uuid>.azurecomm.net`                                       | Optional                                                 | Terraform                           |
-| `CRON_SECRET`                                                     | Bearer token for `GET /api/cron/reminders`. Must match the GitHub `CRON_SECRET` secret. | Optional (only to call the cron route)                   | Key Vault                           |
-| `AI_FOUNDRY_ENDPOINT` / `AI_FOUNDRY_KEY`                          | Azure AI Foundry, used for comprehension-question suggestions                           | Optional                                                 | Key Vault                           |
-| `AI_FOUNDRY_DEPLOYMENT_NAME`                                      | Model deployment name for question generation                                           | Optional                                                 | Terraform                           |
-| `AI_FOUNDRY_API_VERSION`                                          | Optional API version override (default `2024-10-21`)                                    | Optional                                                 | Not set                             |
-| `PORT`                                                            | Port the server listens on                                                              | Optional                                                 | `8080` (set in `Dockerfile`)        |
-| `NODE_ENV`                                                        | Standard Node flag                                                                      | Set by Next.js                                           | `production` (set in `Dockerfile`)  |
-| `AUTH_RATE_LIMIT`                                                 | Set to `off` to disable Better Auth rate limiting. Only the Playwright job sets it.     | Never set                                                | Never set                           |
-
-Test and seed variables (not used by the running app):
-
-| Variable                                                                         | Purpose                                                                                       |
-| -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `SEED_PASSWORD`                                                                  | Password for seeded company users (`npm run db:seed`). Defaults to `Password123!` (dev only). |
-| `E2E_ADMIN_EMAIL` / `E2E_ADMIN_PASSWORD`                                         | Tenant admin used by the Playwright suite                                                     |
-| `E2E_REVIEWER_EMAIL` / `E2E_REVIEWER_PASSWORD`                                   | Second tenant admin who approves template changes in the E2E suite                            |
-| `E2E_CUSTOMER_ADMIN_EMAIL` / `E2E_CUSTOMER_USER_EMAIL` / `E2E_CUSTOMER_PASSWORD` | Customer Admin and User accounts. Default to the seed values.                                 |
-| `PLAYWRIGHT_BASE_URL`                                                            | Overrides the URL Playwright tests (default `http://localhost:$PORT`)                         |
+The secrets and variables that GitHub Actions needs are listed in [`docs/infrastructure/provisioning.md`](docs/infrastructure/provisioning.md).
 
 ## Local Development
 
@@ -246,7 +216,7 @@ The suite also needs a second Tenant Admin to approve template changes, because 
 
 The Customer Admin/User accounts (`E2E_CUSTOMER_ADMIN_EMAIL`/`E2E_CUSTOMER_USER_EMAIL`/`E2E_CUSTOMER_PASSWORD`) default to `prisma/seed.ts`'s deterministic seed values, so they only need overriding if you seeded with a custom `SEED_PASSWORD`. See `e2e/credentials.ts` for the full list of env vars.
 
-In CI (`.github/workflows/playwright.yml`), Postgres and Gotenberg run as service containers, Azurite is started directly (so `--skipApiVersionCheck` can be passed), and the app is built and started before Playwright runs against it. There is no `.env.local` in CI. Its secrets come from GitHub, listed in [GitHub Actions secrets and variables](#github-actions-secrets-and-variables), and `playwright.yml` sets `AUTH_RATE_LIMIT=off`.
+In CI (`.github/workflows/playwright.yml`), Postgres and Gotenberg run as service containers, Azurite is started directly (so `--skipApiVersionCheck` can be passed), and the app is built and started before Playwright runs against it. There is no `.env.local` in CI. Its secrets come from GitHub, listed in [GitHub Actions secrets and variables](docs/infrastructure/provisioning.md), and `playwright.yml` sets `AUTH_RATE_LIMIT=off`.
 
 ## Email (Password Reset)
 
@@ -267,36 +237,6 @@ The ACS resources are defined in `infrastructure/modules/communication_service/`
 The smoke test polls `GET /api/health/deep` (up to 12 × 15 s = 3 min) and fails the deployment if the app does not return `{ "status": "ok" }`. That route checks both the PostgreSQL database and Azure Blob Storage. `GET /api/health` (the path Azure App Service's built-in health monitor pings continuously) is a plain liveness check with no dependency calls — it stays cheap on purpose so it doesn't keep the Neon compute endpoint awake around the clock and defeat autosuspend.
 
 To release to production: go to **GitHub → Releases → Draft a new release**, choose a tag (e.g. `v1.2.3`), and publish. The prod deploy triggers automatically.
-
-## GitHub Actions Secrets and Variables
-
-Set these under **Settings → Secrets and variables → Actions**. Values marked _environment_ go in the `Development` and `Production` GitHub environments, so each environment holds its own value.
-
-**Secrets**
-
-| Name                                                    | Scope                      | Used by                                                                                                    | Notes                                                                                                                             |
-| ------------------------------------------------------- | -------------------------- | ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `ARM_CLIENT_ID`, `ARM_TENANT_ID`, `ARM_SUBSCRIPTION_ID` | _environment_              | Terraform workflows (`TF-*.yml`), `dev-deploy.yml`, `prod-deploy.yml`, `azure-deploy.yml`                  | Azure OIDC login for the CI/CD service principal (federated credentials, see [provisioning](docs/infrastructure/provisioning.md)) |
-| `DATABASE_URL`                                          | _environment_              | Migrations and resets (`dev-deploy`, `prod-deploy`, `azure-deploy`, `reset-dev-db`), `TF_VAR_database_url` | Neon connection string for that environment                                                                                       |
-| `GHCR_PAT`                                              | _environment_              | Terraform workflows, `TF_VAR_github_token`                                                                 | Lets App Service pull the image from `ghcr.io`                                                                                    |
-| `CRON_SECRET`                                           | _environment_ (Production) | `reminders.yml`                                                                                            | Must equal the `cron_secret` Terraform output for that environment (`terraform output -raw cron_secret`)                          |
-| `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`                 | Repository                 | `docker-build.yml`                                                                                         | Docker Hub login used by the image build                                                                                          |
-| `BETTER_AUTH_SECRET`                                    | Repository                 | `playwright.yml`                                                                                           | Throwaway CI database only. The deployed value is in Key Vault.                                                                   |
-| `CRON_SECRET`                                           | Repository                 | `playwright.yml`                                                                                           | Used only by the throwaway E2E database, so it can differ from the Production value.                                              |
-| `E2E_ADMIN_PASSWORD`                                    | Repository                 | `playwright.yml`                                                                                           | Password for the seeded E2E tenant admin                                                                                          |
-| `E2E_REVIEWER_PASSWORD`                                 | Repository                 | `playwright.yml`                                                                                           | Password for the seeded E2E template reviewer                                                                                     |
-
-**Variables**
-
-| Name                   | Scope         | Used by            | Notes                                                                     |
-| ---------------------- | ------------- | ------------------ | ------------------------------------------------------------------------- |
-| `BETTER_AUTH_URL`      | _environment_ | `reminders.yml`    | Base URL of the app. The reminders job calls `/api/cron/reminders` on it. |
-| `AZURE_APP_NAME`       | _environment_ | `azure-deploy.yml` | App Service name (`terraform output app_service_name`)                    |
-| `AZURE_RESOURCE_GROUP` | _environment_ | `azure-deploy.yml` | Resource group name (`terraform output resource_group_name`)              |
-
-`playwright.yml` is a reusable workflow. It can only read the four repository secrets above if its callers pass them, so `pr-check.yml`, `dev-deploy.yml` and `prod-deploy.yml` must call it with `secrets: inherit`.
-
-**Not in GitHub:** App Service settings such as `BETTER_AUTH_SECRET`, `CRON_SECRET`, `DATABASE_URL`, the storage and ACS connection strings, Gotenberg credentials and the AI Foundry key are read from Key Vault by Terraform. Keep Terraform inputs (`infrastructure/env/<env>/secrets.auto.tfvars`, from `secrets.auto.tfvars.example`) out of git.
 
 ## Infrastructure
 

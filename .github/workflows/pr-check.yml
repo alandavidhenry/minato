@@ -34,13 +34,14 @@ jobs:
   e2e:
     name: Playwright E2E
     uses: ./.github/workflows/playwright.yml
+    secrets: inherit
 
   build:
     name: Build Docker Image
     needs: [lint_and_test, security_scan, e2e]
     uses: ./.github/workflows/docker-build.yml
     with:
-      environment: dev
+      environment: Development
       version: pr
       push: false
     secrets: inherit

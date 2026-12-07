@@ -58,10 +58,24 @@ az ad sp create-for-rbac --name "sp-minato-github"
 
 Add federated credentials for `repo:alandavidhenry/minato:environment:Development` and `...:environment:Production`, with audience `api://AzureADTokenExchange`. Grant **Owner** on the subscription (Contributor is not enough, because it cannot create role assignments) and **Storage Blob Data Contributor** on the state accounts.
 
-**4. GitHub environments** (`Development`, `Production`), under Settings → Environments:
+**4. GitHub environments** (`Development`, `Production`), under Settings → Environments. Each holds its own values:
 
-- Secrets: `ARM_CLIENT_ID`, `ARM_TENANT_ID`, `ARM_SUBSCRIPTION_ID`, `DATABASE_URL`, `CRON_SECRET` (`terraform output -raw cron_secret`), `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`.
-- Variables: `AZURE_APP_NAME` (`terraform output app_service_name`), `AZURE_RESOURCE_GROUP` (`terraform output resource_group_name`), `BETTER_AUTH_URL` (`https://<app>.azurewebsites.net`).
+- Secrets:
+  - `ARM_CLIENT_ID`, `ARM_TENANT_ID`, `ARM_SUBSCRIPTION_ID`: the service principal from step 3.
+  - `DATABASE_URL`: that environment's Neon connection string.
+  - `GHCR_PAT`: a token with `read:packages`. Terraform uses it as `github_token` so App Service can pull the image.
+  - `CRON_SECRET`: `terraform output -raw cron_secret`. Only `reminders.yml` (Production) reads it.
+- Variables:
+  - `BETTER_AUTH_URL`: `terraform output -raw app_service_url`.
+  - `AZURE_APP_NAME`: `terraform output -raw app_service_name`.
+  - `AZURE_RESOURCE_GROUP`: `terraform output -raw resource_group_name`.
+
+Repository-level secrets (**Settings → Secrets and variables → Actions**, not an environment). The E2E job in `playwright.yml` runs without an environment, so it can only read these:
+
+- `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`: Docker Hub login in `docker-build.yml`.
+- `BETTER_AUTH_SECRET`, `CRON_SECRET`, `E2E_ADMIN_PASSWORD`, `E2E_REVIEWER_PASSWORD`: used only by the throwaway E2E database. `CRON_SECRET` here can differ from Production.
+
+`playwright.yml` is a reusable workflow. Its callers (`pr-check.yml`, `dev-deploy.yml`, `prod-deploy.yml`) must pass secrets with `secrets: inherit`, or the four E2E secrets arrive empty.
 
 **5. Provision via CI:** push to `main` runs `Terraform - CICD` (plan both, apply Development). For Production, push a version tag (`git tag v1.0.0; git push origin v1.0.0`), which runs `Terraform - Prod Deploy`.
 
