@@ -8,6 +8,11 @@ on:
         required: false
         type: boolean
         default: true
+      environment:
+        description: GitHub environment whose secrets the E2E run uses
+        required: false
+        type: string
+        default: Development
 
 permissions:
   contents: read
@@ -15,6 +20,7 @@ permissions:
 jobs:
   e2e:
     name: End-to-end tests
+    environment: ${{ inputs.environment }}
     runs-on: ubuntu-latest
 
     services:
