@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
     const startDate = params.get('startDate') ?? undefined
     const endDate = params.get('endDate') ?? undefined
     const limitParam = params.get('limit')
-    const limit = limitParam ? parseInt(limitParam, 10) : undefined
+    const limit = limitParam ? Number.parseInt(limitParam, 10) : undefined
 
     // Resolve company → user IDs
     let userIds: string[] | undefined
@@ -57,7 +57,7 @@ export async function GET(request: NextRequest) {
       endDate: endIso
     })
 
-    if (limit && !isNaN(limit) && limit > 0) {
+    if (limit && !Number.isNaN(limit) && limit > 0) {
       logs = logs.slice(0, limit)
     }
 

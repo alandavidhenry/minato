@@ -1,25 +1,9 @@
 import type { Prisma } from '@/generated/prisma/client'
 import prisma from '@/lib/prisma'
+import { ActivityType, type ActivityLog } from '@/types/activity-log'
 
-export enum ActivityType {
-  VIEW = 'view',
-  DOWNLOAD = 'download',
-  UPLOAD = 'upload',
-  NEW_VERSION = 'new_version',
-  RENAME = 'rename',
-  DELETE = 'delete',
-  MOVE = 'move'
-}
-
-export interface ActivityLog {
-  id: string
-  userId: string
-  userName: string
-  fileName: string
-  activityType: ActivityType
-  timestamp: string
-  ipAddress?: string
-}
+export { ActivityType }
+export type { ActivityLog }
 
 export async function logActivity(
   activity: Omit<ActivityLog, 'id' | 'timestamp'>

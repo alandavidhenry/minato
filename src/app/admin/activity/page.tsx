@@ -18,7 +18,7 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
-import { ActivityType } from '@/lib/activity-logger'
+import { ActivityType } from '@/types/activity-log'
 
 import type { ColumnDef } from '@tanstack/react-table'
 

@@ -22,7 +22,7 @@ jobs:
         image: postgres:16
         env:
           POSTGRES_USER: minato
-          POSTGRES_PASSWORD: minato
+          POSTGRES_PASSWORD: minato # used for e2e testing throwaway instance, fine to be exposed
           POSTGRES_DB: minato
         ports:
           - 5432:5432
@@ -41,16 +41,17 @@ jobs:
       AZURE_STORAGE_CONNECTION_STRING: DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://127.0.0.1:10000/devstoreaccount1;
       AZURE_STORAGE_CONTAINER_NAME: documents
       USE_AZURITE: 'true'
-      BETTER_AUTH_SECRET: playwright-ci-secret
+      BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
       BETTER_AUTH_URL: http://localhost:3000
+      AUTH_RATE_LIMIT: off
       DEFAULT_ADMIN_EMAIL: admin@e2e.example.com
-      DATABASE_URL: postgresql://minato:minato@localhost:5432/minato
+      DATABASE_URL: postgresql://minato:minato@localhost:5432/minato # used for e2e testing throwaway instance, fine to be exposed
       GOTENBERG_URL: http://localhost:3001
-      CRON_SECRET: playwright-ci-cron-secret
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
       E2E_ADMIN_EMAIL: admin@e2e.example.com
-      E2E_ADMIN_PASSWORD: playwright-admin-password
+      E2E_ADMIN_PASSWORD: ${{ secrets.E2E_ADMIN_PASSWORD }}
       E2E_REVIEWER_EMAIL: reviewer@e2e.example.com
-      E2E_REVIEWER_PASSWORD: playwright-reviewer-password
+      E2E_REVIEWER_PASSWORD: ${{ secrets.E2E_REVIEWER_PASSWORD  }}
 
     steps:
       - name: Checkout code

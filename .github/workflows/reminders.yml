@@ -13,7 +13,7 @@ jobs:
   send-reminders:
     name: Send Reminder Notifications
     runs-on: ubuntu-latest
-    environment: prod
+    environment: Production
     steps:
       - name: Trigger reminder cron endpoint
         run: |

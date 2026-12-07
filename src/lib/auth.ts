@@ -32,6 +32,14 @@ export const auth = betterAuth({
       customerCompanyId: { type: 'string', required: false, input: false }
     }
   },
+  // Better Auth rate-limits auth endpoints in production by default (3 sign-ins
+  // per 10 s per IP). AUTH_RATE_LIMIT=off is set only for the Playwright job,
+  // where parallel setup workers all sign in from 127.0.0.1.
+  rateLimit: {
+    enabled:
+      process.env.NODE_ENV === 'production' &&
+      process.env.AUTH_RATE_LIMIT !== 'off'
+  },
   plugins: [
     // Must stay last so Set-Cookie headers from server actions reach Next.
     nextCookies()
