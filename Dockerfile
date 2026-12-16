@@ -1,6 +1,6 @@
 # Build stage
 # 26.14.0-alpine3.25
-FROM node@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS builder
+FROM node@sha256:dbb2466ce9312874d6fb2e7424c0b85a11ba3da17d1c322d0760c78c47d031ff AS builder
 WORKDIR /app
 
 # Install dependencies
@@ -18,7 +18,7 @@ RUN npm run build
 
 # Runner stage
 # 26.14.0-alpine3.24
-FROM dhi.io/node@sha256:0602b71a3821bebcf3b4e621a977b970275eaf9f455ae25229ee18c95c33d975 AS runner
+FROM dhi.io/node@sha256:dbb2466ce9312874d6fb2e7424c0b85a11ba3da17d1c322d0760c78c47d031ff AS runner
 WORKDIR /app
 
 # Set environment variables
