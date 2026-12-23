@@ -10,7 +10,11 @@
 - `version Int @default(1)`: incremented on each publish.
 - `ownerCompanyId?`: null = tenant library (consultancy-managed). Set = that company's self-serve template (P17), visible only to that company.
 - `category String @default("General")`: `'COSHH' | 'Fire Safety' | 'First Aid' | 'General' | 'Manual Handling' | 'Other' | 'PPE' | 'Risk Assessment'` (`src/types/document-template.ts`). Editable at any time, and snapshotted into history.
-- `sourceType 'form' | 'upload'` (P19). For upload templates: `uploadMode 'read-only' | 'fill-and-return'`, plus `sourceDocBlobPath` (converted PDF), `sourceDocOriginalBlobPath` (retained Word original, [ADR-010](../decisions/010-retain-original-word-file.md)), `sourceDocFileName`.
+- `sourceType 'form' | 'upload' | 'risk-assessment'` (P19; risk assessments per ADR-015). For upload templates: `uploadMode 'read-only' | 'fill-and-return'`, plus `sourceDocBlobPath` (converted PDF), `sourceDocOriginalBlobPath` (retained Word original, [ADR-010](../decisions/010-retain-original-word-file.md)), `sourceDocFileName`.
+- `riskAssessment Json?`: `RiskAssessmentContent` (`src/types/risk-assessment.ts`) for `sourceType 'risk-assessment'`, null otherwise ([ADR-015](../decisions/015-risk-assessment-content-as-json.md)).
+  - Header: `reference?`, `processOrActivity`, `notices[]`. On company RAs only: `location`, `reviewPeriodMonths` and, once completed, `assessment { assessedById, assessedByName, assessedAt }`.
+  - `hazards[]`: `{ id, hazard, personsAtRisk, existingControls, furtherActions, initialRating?, residualRating? }`. A rating is `{ likelihood, severity }`, each 1–5.
+  - `src/lib/risk-matrix.ts`: `DEFAULT_RISK_MATRIX` (5×5, bands 1–4, 5–9, 10–16, 17–25), `calculateRiskScore`, `getRiskBand`, `getRatingBand`, `isValidRiskRating`, `isRiskAssessmentContent` (shape guard) and `getCompletionIssues` (what blocks completion).
 - Live content changes via a plain Save. The version does not change.
 
 ## Versioning and history
@@ -18,13 +22,13 @@
 - `TemplateVersionHistory` rows come in two kinds:
   - **Publish** (`savedEdit = false`): archives the superseded version, with `changeReason` set to the reason that produced that version.
   - **Plain Save** (`savedEdit = true`): archives the pre-save content at the same `version`. No reason, no re-sign, no new assignments.
-- `snapshot Json`: `{ title, description, formSchema, questions, sourceType?, uploadMode?, sourceDocBlobPath?, sourceDocOriginalBlobPath?, sourceDocFileName? }`. The P19 fields are optional because older rows predate them.
+- `snapshot Json`: `{ title, description, formSchema, questions, sourceType?, uploadMode?, sourceDocBlobPath?, sourceDocOriginalBlobPath?, sourceDocFileName?, riskAssessment? }`. The P19 fields and `riskAssessment` are optional because older rows predate them.
 - The live version's `changeReason` is on `DocumentTemplate` and is archived when the next version is published.
 - Several rows can share a `version`, so the history UI compares by row `id`.
 - Key functions:
   - `updateDocumentTemplate`: writes a `savedEdit` snapshot only when content changed (`hasTemplateContentChanged`, `src/lib/template-version-diff.ts`). Review-only updates write none.
   - `publishNewTemplateVersion`: requires `changeReason`. In one `$transaction`, snapshots current content, increments `version`, stores the reason and applies updates.
-  - `diffTemplateSnapshots` (pure): structural diff by field or question `id`, giving added, removed, changed, unchanged.
+  - `diffTemplateSnapshots` (pure): structural diff by field, question or hazard `id`, giving added, removed, changed, unchanged. RA header changes (everything but `hazards`) come back as `riskAssessmentHeader`.
   - `getAllDocumentTemplates` returns the tenant library only (`ownerCompanyId IS NULL`). `getDocumentTemplatesByOwnerCompany` returns one company's templates.
 
 ## Review dates (P24)

@@ -37,6 +37,11 @@ Product plan: [roadmap](./roadmap/core-gaps.md). Past decisions: [ADRs](./decisi
 
 ## Small known gaps
 
+- RA import (plan 1.2): dry run only, so nothing is written to the database yet.
+  - Client names in titles are only flagged when bracketed, or when they match a header client, site or location value or a known pattern (Ltd, postcode, phone). An unbracketed name such as "Cumbria Granite & Marble - Overall Assessment" needs a `titles` override from the reviewer.
+  - Notices that sat between hazard rows lose their position. Notice and section headings mid-table are flagged for review.
+- Risk assessments (plan step 1a): data model only. No API route or screen reads or writes `riskAssessment` yet, and screens treat any non-`upload` template as a form. The template POST routes pass `sourceType` through unchecked; validate it, and the content with `isRiskAssessmentContent`, when the RA routes are built.
+
 - Customer Admin completions view may show duplicate template rows (P2).
 - `/customer/admin/templates` lacks category grouping and search (P20).
 - Reminder schedule is hard-coded (-3, -1, 0, then weekly). Should be tenant-configurable.
