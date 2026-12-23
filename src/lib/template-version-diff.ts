@@ -1,5 +1,6 @@
 import type { ComprehensionQuestion } from '@/types/comprehension-question'
 import type { FormField } from '@/types/form-schema'
+import type { RiskAssessmentContent, RiskHazard } from '@/types/risk-assessment'
 import type { TemplateSnapshot } from '@/types/template-version-history'
 
 export interface DiffItem<T> {
@@ -14,6 +15,25 @@ export interface TemplateVersionDiff {
   description: { before: string | null; after: string | null; changed: boolean }
   formFields: DiffItem<FormField>[]
   questions: DiffItem<ComprehensionQuestion>[]
+  // Risk assessments only: hazard rows by id, and everything else in the
+  // content (activity, notices, location, review period, assessment record)
+  hazards: DiffItem<RiskHazard>[]
+  riskAssessmentHeader: {
+    before: RiskAssessmentHeader | null
+    after: RiskAssessmentHeader | null
+    changed: boolean
+  }
+}
+
+export type RiskAssessmentHeader = Omit<RiskAssessmentContent, 'hazards'>
+
+function riskAssessmentHeader(
+  content: RiskAssessmentContent | null | undefined
+): RiskAssessmentHeader | null {
+  if (!content) return null
+  const header: Partial<RiskAssessmentContent> = { ...content }
+  delete header.hazards
+  return header as RiskAssessmentHeader
 }
 
 function diffById<T extends { id: string }>(
@@ -77,7 +97,25 @@ export function diffTemplateSnapshots(
       changed: before.description !== after.description
     },
     formFields: diffById(before.formSchema, after.formSchema),
-    questions: diffById(before.questions, after.questions)
+    questions: diffById(before.questions, after.questions),
+    hazards: diffById(
+      before.riskAssessment?.hazards ?? null,
+      after.riskAssessment?.hazards ?? null
+    ),
+    riskAssessmentHeader: diffHeader(before, after)
+  }
+}
+
+function diffHeader(
+  before: TemplateSnapshot,
+  after: TemplateSnapshot
+): TemplateVersionDiff['riskAssessmentHeader'] {
+  const beforeHeader = riskAssessmentHeader(before.riskAssessment)
+  const afterHeader = riskAssessmentHeader(after.riskAssessment)
+  return {
+    before: beforeHeader,
+    after: afterHeader,
+    changed: JSON.stringify(beforeHeader) !== JSON.stringify(afterHeader)
   }
 }
 
@@ -93,7 +131,8 @@ export const TEMPLATE_CONTENT_KEYS = [
   'uploadMode',
   'sourceDocBlobPath',
   'sourceDocOriginalBlobPath',
-  'sourceDocFileName'
+  'sourceDocFileName',
+  'riskAssessment'
 ] as const
 
 export type TemplateContentKey = (typeof TEMPLATE_CONTENT_KEYS)[number]

@@ -6,6 +6,7 @@ import type {
   DocumentTemplateUploadMode
 } from '@/types/document-template'
 import type { FormSchema } from '@/types/form-schema'
+import type { RiskAssessmentContent } from '@/types/risk-assessment'
 
 import prisma from './prisma'
 import { toJsonValue } from './prisma-json'
@@ -32,6 +33,7 @@ export interface DocumentTemplateData {
   sourceDocBlobPath: string | null
   sourceDocOriginalBlobPath: string | null
   sourceDocFileName: string | null
+  riskAssessment: RiskAssessmentContent | null
   reviewDueAt: string | null
   reviewPeriodMonths: number
   reviewOwnerId: string | null
@@ -58,6 +60,7 @@ type PrismaDocumentTemplate = {
   sourceDocBlobPath: string | null
   sourceDocOriginalBlobPath: string | null
   sourceDocFileName: string | null
+  riskAssessment?: unknown
   reviewDueAt: Date | null
   reviewPeriodMonths: number
   reviewOwnerId: string | null
@@ -87,6 +90,9 @@ function toDocumentTemplateData(
     sourceDocBlobPath: template.sourceDocBlobPath,
     sourceDocOriginalBlobPath: template.sourceDocOriginalBlobPath,
     sourceDocFileName: template.sourceDocFileName,
+    riskAssessment:
+      (template.riskAssessment as RiskAssessmentContent | null | undefined) ??
+      null,
     reviewDueAt: template.reviewDueAt?.toISOString() ?? null,
     reviewPeriodMonths: template.reviewPeriodMonths,
     reviewOwnerId: template.reviewOwnerId ?? null,
@@ -112,6 +118,7 @@ export async function createDocumentTemplate({
   sourceDocBlobPath,
   sourceDocOriginalBlobPath,
   sourceDocFileName,
+  riskAssessment,
   reviewOwnerId,
   reviewPeriodMonths,
   reviewerIds,
@@ -130,6 +137,7 @@ export async function createDocumentTemplate({
   sourceDocBlobPath?: string
   sourceDocOriginalBlobPath?: string
   sourceDocFileName?: string
+  riskAssessment?: RiskAssessmentContent
   reviewOwnerId?: string
   // Defaults to the tenant's default review period when omitted
   reviewPeriodMonths?: number
@@ -156,6 +164,7 @@ export async function createDocumentTemplate({
         sourceDocBlobPath,
         sourceDocOriginalBlobPath,
         sourceDocFileName,
+        riskAssessment: toJsonValue(riskAssessment),
         reviewOwnerId,
         reviewPeriodMonths: period,
         reviewDueAt: computeReviewDueAt(new Date(), period),
@@ -242,6 +251,7 @@ export async function updateDocumentTemplate(
     sourceDocBlobPath?: string
     sourceDocOriginalBlobPath?: string
     sourceDocFileName?: string
+    riskAssessment?: RiskAssessmentContent | null
     reviewDueAt?: string | Date
     reviewOwnerId?: string | null
     reviewPeriodMonths?: number
@@ -284,6 +294,9 @@ export async function updateDocumentTemplate(
       }),
       ...(updates.sourceDocFileName !== undefined && {
         sourceDocFileName: updates.sourceDocFileName
+      }),
+      ...('riskAssessment' in updates && {
+        riskAssessment: toJsonValue(updates.riskAssessment)
       }),
       // A new review date restarts the reminder cycle
       ...(updates.reviewDueAt !== undefined && {
@@ -340,7 +353,8 @@ function buildTemplateSnapshot(
     uploadMode: template.uploadMode,
     sourceDocBlobPath: template.sourceDocBlobPath,
     sourceDocOriginalBlobPath: template.sourceDocOriginalBlobPath,
-    sourceDocFileName: template.sourceDocFileName
+    sourceDocFileName: template.sourceDocFileName,
+    riskAssessment: template.riskAssessment
   }
 }
 
@@ -373,6 +387,7 @@ export async function publishNewTemplateVersion(
     sourceDocBlobPath?: string
     sourceDocOriginalBlobPath?: string
     sourceDocFileName?: string
+    riskAssessment?: RiskAssessmentContent | null
   }
 ): Promise<DocumentTemplateData | null> {
   try {
@@ -427,6 +442,9 @@ export async function publishNewTemplateVersion(
           }),
           ...(params.sourceDocFileName !== undefined && {
             sourceDocFileName: params.sourceDocFileName
+          }),
+          ...('riskAssessment' in params && {
+            riskAssessment: toJsonValue(params.riskAssessment)
           })
         }
       })

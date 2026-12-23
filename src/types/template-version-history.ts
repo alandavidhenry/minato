@@ -4,10 +4,12 @@ import type {
   DocumentTemplateUploadMode
 } from './document-template'
 import type { FormSchema } from './form-schema'
+import type { RiskAssessmentContent } from './risk-assessment'
 
 // The content of a DocumentTemplate at a given version.
 // sourceType/uploadMode/sourceDoc* are optional because history entries
-// written before P19 (upload-based documents) predate these fields.
+// written before P19 (upload-based documents) predate these fields;
+// riskAssessment likewise predates risk-assessment templates.
 export interface TemplateSnapshot {
   title: string
   description: string | null
@@ -18,6 +20,7 @@ export interface TemplateSnapshot {
   sourceDocBlobPath?: string | null
   sourceDocOriginalBlobPath?: string | null
   sourceDocFileName?: string | null
+  riskAssessment?: RiskAssessmentContent | null
 }
 
 export interface TemplateVersionHistoryEntry {
