@@ -18,7 +18,8 @@ describe('hasTemplateContentChanged', () => {
     uploadMode: null,
     sourceDocBlobPath: null,
     sourceDocOriginalBlobPath: null,
-    sourceDocFileName: null
+    sourceDocFileName: null,
+    riskAssessment: null
   }
 
   it('is false when no content fields are in the update', () => {
@@ -78,6 +79,18 @@ describe('hasTemplateContentChanged', () => {
     expect(
       hasTemplateContentChanged(before, {
         sourceDocFileName: 'Policy v2.docx'
+      })
+    ).toBe(true)
+  })
+
+  it('is true when risk assessment content changes', () => {
+    expect(
+      hasTemplateContentChanged(before, {
+        riskAssessment: {
+          processOrActivity: 'Paper waste baler',
+          notices: [],
+          hazards: []
+        }
       })
     ).toBe(true)
   })
@@ -246,5 +259,98 @@ describe('diffTemplateSnapshots', () => {
     expect(diff.questions).toEqual([
       { status: 'added', id: 'q1', before: null, after: BASE.questions![0] }
     ])
+  })
+
+  it('returns no hazard rows or header change for non-RA templates', () => {
+    const diff = diffTemplateSnapshots(BASE, BASE)
+
+    expect(diff.hazards).toEqual([])
+    expect(diff.riskAssessmentHeader.changed).toBe(false)
+  })
+
+  describe('risk assessments', () => {
+    const hazard = {
+      id: 'h1',
+      hazard: 'Fire',
+      personsAtRisk: 'Anyone in the building',
+      existingControls: 'Extinguishers next to machine',
+      furtherActions: 'None'
+    }
+    const RA: TemplateSnapshot = {
+      ...BASE,
+      formSchema: null,
+      sourceType: 'risk-assessment',
+      riskAssessment: {
+        reference: 'RA066',
+        processOrActivity: 'Paper waste baler',
+        notices: [],
+        hazards: [hazard]
+      }
+    }
+
+    it('diffs hazard rows by id', () => {
+      const changed = { ...hazard, furtherActions: 'Weekly checks' }
+      const added = { ...hazard, id: 'h2', hazard: 'Noise' }
+      const after: TemplateSnapshot = {
+        ...RA,
+        riskAssessment: {
+          ...RA.riskAssessment!,
+          hazards: [changed, added]
+        }
+      }
+
+      const diff = diffTemplateSnapshots(RA, after)
+
+      expect(diff.hazards).toEqual([
+        { status: 'changed', id: 'h1', before: hazard, after: changed },
+        { status: 'added', id: 'h2', before: null, after: added }
+      ])
+      expect(diff.riskAssessmentHeader.changed).toBe(false)
+    })
+
+    it('treats a new rating as a changed hazard', () => {
+      const rated = {
+        ...hazard,
+        initialRating: { likelihood: 3 as const, severity: 4 as const }
+      }
+      const diff = diffTemplateSnapshots(RA, {
+        ...RA,
+        riskAssessment: { ...RA.riskAssessment!, hazards: [rated] }
+      })
+
+      expect(diff.hazards[0].status).toBe('changed')
+    })
+
+    it('detects header changes such as location and notices', () => {
+      const after: TemplateSnapshot = {
+        ...RA,
+        riskAssessment: {
+          ...RA.riskAssessment!,
+          location: 'Unit 4',
+          notices: ['Trained persons only']
+        }
+      }
+
+      const diff = diffTemplateSnapshots(RA, after)
+
+      expect(diff.riskAssessmentHeader.changed).toBe(true)
+      expect(diff.riskAssessmentHeader.after).toMatchObject({
+        location: 'Unit 4',
+        notices: ['Trained persons only']
+      })
+      expect(diff.riskAssessmentHeader.after).not.toHaveProperty('hazards')
+    })
+
+    it('handles a snapshot from before risk assessments existed', () => {
+      const diff = diffTemplateSnapshots(BASE, RA)
+
+      expect(diff.hazards).toEqual([
+        { status: 'added', id: 'h1', before: null, after: hazard }
+      ])
+      expect(diff.riskAssessmentHeader).toMatchObject({
+        before: null,
+        changed: true
+      })
+    })
   })
 })

@@ -663,3 +663,120 @@ describe('publishNewTemplateVersion', () => {
     ).toBeNull()
   })
 })
+
+describe('risk-assessment templates', () => {
+  const riskAssessment = {
+    reference: 'RA066',
+    processOrActivity: 'Paper waste baler',
+    notices: [],
+    hazards: [
+      {
+        id: 'h1',
+        hazard: 'Fire',
+        personsAtRisk: 'Anyone in the building',
+        existingControls: 'Extinguishers next to machine',
+        furtherActions: 'None'
+      }
+    ]
+  }
+  const RA_TEMPLATE = {
+    ...BASE_TEMPLATE,
+    category: 'Risk Assessment',
+    sourceType: 'risk-assessment',
+    riskAssessment
+  }
+
+  beforeEach(() => {
+    mockPrisma.templateVersionHistory.create.mockResolvedValue({})
+    mockPrisma.$transaction.mockImplementation(
+      async (ops: Promise<unknown>[]) => Promise.all(ops)
+    )
+  })
+
+  it('creates a risk-assessment template with its content', async () => {
+    mockPrisma.documentTemplate.create.mockResolvedValue(RA_TEMPLATE)
+
+    const result = await createDocumentTemplate({
+      title: 'Paper Waste Baler & Shredder',
+      category: 'Risk Assessment',
+      sourceType: 'risk-assessment',
+      riskAssessment
+    })
+
+    expect(mockPrisma.documentTemplate.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        sourceType: 'risk-assessment',
+        riskAssessment
+      })
+    })
+    expect(result?.sourceType).toBe('risk-assessment')
+    expect(result?.riskAssessment).toEqual(riskAssessment)
+  })
+
+  it('maps riskAssessment to null for other templates', async () => {
+    mockPrisma.documentTemplate.findUnique.mockResolvedValue(BASE_TEMPLATE)
+
+    const result = await getDocumentTemplateById('template_123')
+
+    expect(result?.riskAssessment).toBeNull()
+  })
+
+  it('saves risk-assessment content on update', async () => {
+    mockPrisma.documentTemplate.findUnique.mockResolvedValue(RA_TEMPLATE)
+    mockPrisma.documentTemplate.update.mockResolvedValue(RA_TEMPLATE)
+    const edited = {
+      ...riskAssessment,
+      hazards: [{ ...riskAssessment.hazards[0], furtherActions: 'Monthly' }]
+    }
+
+    await updateDocumentTemplate('template_123', { riskAssessment: edited })
+
+    expect(mockPrisma.documentTemplate.update).toHaveBeenCalledWith({
+      where: { id: 'template_123' },
+      data: { riskAssessment: edited }
+    })
+  })
+
+  it('snapshots the previous risk-assessment content when it changes', async () => {
+    mockPrisma.documentTemplate.findUnique.mockResolvedValue(RA_TEMPLATE)
+    mockPrisma.documentTemplate.update.mockResolvedValue(RA_TEMPLATE)
+
+    await updateDocumentTemplate(
+      'template_123',
+      { riskAssessment: { ...riskAssessment, location: 'Unit 4' } },
+      'user_1'
+    )
+
+    expect(mockPrisma.templateVersionHistory.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        savedEdit: true,
+        snapshot: expect.objectContaining({ riskAssessment })
+      })
+    })
+  })
+
+  it('applies risk-assessment content when publishing a new version', async () => {
+    mockPrisma.documentTemplate.findUnique.mockResolvedValue(RA_TEMPLATE)
+    mockPrisma.documentTemplate.update.mockResolvedValue({
+      ...RA_TEMPLATE,
+      version: 2
+    })
+    const edited = { ...riskAssessment, notices: ['Trained persons only'] }
+
+    await publishNewTemplateVersion('template_123', {
+      changeReason: 'Added access notice',
+      riskAssessment: edited
+    })
+
+    expect(mockPrisma.templateVersionHistory.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        snapshot: expect.objectContaining({ riskAssessment })
+      })
+    })
+    expect(mockPrisma.documentTemplate.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ riskAssessment: edited })
+      })
+    )
+  })
+})

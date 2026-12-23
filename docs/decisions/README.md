@@ -18,6 +18,7 @@ Archive of the "why" behind past decisions. Reference only: read one when the ar
 | [012](./012-supabase-style-ui-tokens.md)        | UI redesign: adopt Supabase Studio's resolved token values               |
 | [013](./013-data-retention-immutability.md)     | Data retention & immutability (see data docs)                            |
 | [014](./014-better-auth.md)                     | Better Auth instead of NextAuth v4 (credentials in Account, DB sessions) |
+| [015](./015-risk-assessment-content-as-json.md) | Risk-assessment content as JSON on DocumentTemplate                      |
 
 ## Adding an ADR
 

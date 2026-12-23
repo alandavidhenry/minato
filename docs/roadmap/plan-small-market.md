@@ -1,0 +1,248 @@
+# Plan: Minato for small companies and the consultancies that serve them
+
+Drafted on 2026-12-07. Updated on 2026-12-17 with decisions D1–D12 (see the end). Evidence: [competitor review](./competitor-review.md). This is a proposal until it is agreed with Simon. Once agreed, it replaces [phases](./phases.md).
+
+## Positioning
+
+Evotix and EcoOnline are broad EHS suites. They sell to mid-market and enterprise buyers, on 36-month contracts, with £4k–£8k onboarding fees and implementations measured in weeks or months. Minato does not try to match their breadth. It wins on four things:
+
+1. **A ready-made library.** The 859-RA library is available on day one, and we own it (D9). EcoOnline excludes "creation of industry-specific content (e.g., specialised risk templates)" from its implementation, and Evotix sells form changes as a service.
+2. **Speed.** Every page and action should feel instant. Setting up a client should take minutes, not weeks.
+3. **Proof of understanding.** Read, answer comprehension questions, sign, and get an immutable signed PDF. Neither competitor states this full loop.
+4. **Built for consultancies.** One consultancy runs many client companies, and each client has its own self-serve admin.
+
+Target price: £25–99/month for a direct small business, or £149–249/month plus £5–10 per extra client for a consultancy. No setup fee and no minimum term.
+
+## Workstream 1: Risk assessments as native web documents
+
+This covers options A and B and the AI follow-up.
+
+### How a risk assessment moves through Minato
+
+Decisions D5 and D8 mean a library RA is a generic starting point, not a finished assessment. It becomes a real assessment only when someone at a company completes it.
+
+| Stage                    | What it is                                                                                                                                                                     | Dates and assessor                                                                                                                                               | Who can see or use it                                                                                                                                            |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Library RA**           | Generic hazards and controls. No client, site, date, assessor or rating.                                                                                                       | No assessment date or assessor. An annual library review date for the consultancy only (D12), never copied to company RAs.                                       | Everyone can view it and download a PDF. It cannot be assigned to workers.                                                                                       |
+| **Company draft**        | Created by "Use for my company" or "New blank RA".                                                                                                                             | Not set yet.                                                                                                                                                     | Privileged users of that company (D4).                                                                                                                           |
+| **Completed company RA** | The draft after rating every hazard on the 5×5 matrix (D1), adding the location, and setting a review period. The person who completes it becomes the assessor and owner (D8). | The assessment date is the completion date. The review date is the completion date plus the review period the user chose (D5). Review reminders go to the owner. | It can be assigned to workers, who read it, answer questions and sign. It goes live with no consultant review by default; a tenant setting can require one (D3). |
+| **Revised company RA**   | A new version after editing or reviewing.                                                                                                                                      | The dates reset on publish, through the existing versioning and review machinery.                                                                                | As above.                                                                                                                                                        |
+
+A consultant can complete an RA on a client's behalf, in which case the consultant is recorded as the assessor.
+
+### 1.1 Data model (effort M)
+
+- Add `sourceType: 'risk-assessment'` to `DocumentTemplate`, with a new `riskAssessment Json?` column. Use `toJsonValue` from `src/lib/prisma-json.ts`.
+- New types in `src/types/risk-assessment.ts`:
+  - **Library content:**
+    - `processOrActivity`
+    - `notices`, a list of banner notices
+    - `hazards`, a list of `{ id, hazard, personsAtRisk, existingControls, furtherActions }`
+  - **Completion fields, company RAs only:**
+    - `location` and `assessedById`, the owner (D8)
+    - `assessmentDate` and `reviewPeriodMonths`, entered manually (D5)
+    - each hazard's `initialRating` and `residualRating`
+- **5×5 matrix (D1).** A rating is `{ likelihood: 1–5, severity: 1–5 }`. The score is likelihood × severity (1–25), and it maps to a band.
+  - The default descriptors and bands follow the Mitti 5×5 matrix (D10), as in the table below. They are tenant settings that each tenant can adjust.
+  - The rating is held behind a `RatingScheme` type, so the matrix can change later without migrating data.
+  - Band colours come from new semantic tokens in `globals.css` (`--risk-acceptable`, `--risk-adequate`, `--risk-tolerable`, `--risk-unacceptable`), never palette classes.
+  - The old H/M/L ratings and the "HH", "HHH" and "M/H" variants are dropped (D2).
+    **Default 5×5 matrix (D10).** Source: [Mitti, "5x5 risk matrix"](https://mitti.com/topics/risk-assessment/5x5-risk-matrix), accessed 2026-12-17. The descriptions below are in our own words.
+
+| Score | Likelihood                                               | Severity                                                    |
+| ----- | -------------------------------------------------------- | ----------------------------------------------------------- |
+| 1     | Rare: only in unusual circumstances                      | Insignificant: no serious injury or illness                 |
+| 2     | Unlikely: could happen, but not expected                 | Minor: mild injury or illness                               |
+| 3     | Possible: might happen at some point                     | Significant: needs medical attention, limited treatment     |
+| 4     | Likely: will probably happen                             | Major: irreversible injury or illness, ongoing medical care |
+| 5     | Almost certain: expected, possibly more than once a year | Severe: fatality                                            |
+
+| Score (likelihood × severity) | Band         | Colour | Action                                  |
+| ----------------------------- | ------------ | ------ | --------------------------------------- |
+| 1–4                           | Acceptable   | Green  | Keep current controls.                  |
+| 5–9                           | Adequate     | Yellow | Monitor, and consider further analysis. |
+| 10–16                         | Tolerable    | Orange | Review soon and add improvements.       |
+| 17–25                         | Unacceptable | Red    | Stop the activity and act immediately.  |
+
+- **Reuse the existing template machinery:**
+  - Extend the snapshot type in `TemplateVersionHistory` with `riskAssessment?`.
+  - Extend `diffTemplateSnapshots` to diff hazard rows by `id`.
+  - Library RAs get no assessor. They carry a 12-month library review date, so the consultancy reviews its own content once a year (D12). Company RAs use the review period the user enters (D5).
+- **Company copies** record `derivedFromTemplateId` and `derivedFromVersion` (see 1.5).
+- **Control bank.** A `ControlSuggestion` table stores hazard text, control text and the source reference, and is searchable with a `tsvector` column. It is seeded from current and archived RAs (1.2) and powers the suggestions in 1.6.
+- **Decided:** RA content is JSON on the template ([ADR-015](../decisions/015-risk-assessment-content-as-json.md)).
+- **Built (2026-12-17):** the `riskAssessment` column and migration, types, `src/lib/risk-matrix.ts` (default matrix, scoring, banding, shape guard, completion checks) and hazard diffs.
+  - The assessor and date are one `assessment` block (`assessedById`, `assessedByName`, `assessedAt`), set on completion.
+  - Still to do: the `--risk-*` colour tokens (with the read view), `derivedFromTemplateId` and `derivedFromVersion` (1.5), the control bank (1.2 and 1.6), and per-tenant matrix settings.
+
+### 1.2 Import the 859 Word risk assessments (effort M)
+
+**The script.**
+
+- A one-off script, `scripts/import-risk-assessments.ts`. It reads `.docx` files from a folder outside the repo.
+- Dry run first: write a JSON preview and a report covering parsed files, failures and every sanitisation change.
+
+**Scope.**
+
+- The parser targets the standard single-table layout, which covers 843 of the 859 files (98%).
+- Word lock files (`~$…`) are skipped.
+- The 10 COSHH hazard-category assessments (RA200–209) get a second parser.
+- About 6 one-offs are converted by hand, or later by AI (1.7).
+
+**Idempotent.** Reference numbers are not unique: 859 files share 784 references, because of sector and client variants such as `RA045` (GEN), (AG) and (IRTR). So the key is the reference plus a short hash of the original title (`RA045-3f9a1c2e`). It is stable across runs and carries no client names. A re-run updates templates rather than duplicating them. Every imported RA starts as version 1 in Minato.
+
+**Superseded revisions.** 14 current files are older revisions of another current file (`RA073.05` and `.06`). Only the highest revision is imported. The older ones are treated like the archive: controls only.
+
+**What is dropped from every file:**
+
+- Issue and review dates, and the maximum review period (D5).
+- "Assessed By": AW Safety Management or any named person (D8).
+- The location field, which is filled in when a company completes the RA.
+- All H/M/L ratings (D1, D2).
+
+**Removing client and address references (D6).**
+
+- A detection pass flags every title, notice and table cell that contains:
+  - a company or site name
+  - an address or postcode
+  - a non-generic location value
+  - a parenthetical client code such as "(FH)", "(CP)" or "(Bimson)"
+- Flagged text is replaced with generic wording, or removed. Titles are made generic, for example "RA225.03 - Mocketts Farm Cottages" becomes "Holiday Cottages – General".
+- Everything the script changed is listed in the report for Alan or Simon to approve before the real import (D11). An RA that makes no sense once the client is removed is excluded.
+
+**Archive (D7).**
+
+- The 71 archived versions are not imported as templates.
+- Their control measures are extracted, sanitised the same way, and deduplicated against current controls, using normalised text and then a near-duplicate check.
+- Only new controls go into the control bank (`ControlSuggestion`), attributed to their reference.
+
+**Imported library RAs:**
+
+- Approved directly, with an `imported` activity-log entry, so 859 reviewer approvals are not queued.
+- Category `Risk Assessment`.
+- A library review date 12 months after import (D12). The source documents' old dates are not used, so nothing imports as overdue.
+- **Gotcha:** 859 templates all due on the same day would send 859 sets of reminder emails to every admin. So the import staggers the due dates across the 12 months (about 72 a month, in reference order), and library reminders go out as one weekly digest rather than one email per template.
+
+**Built: dry run (2026-12-19).**
+
+- Run it with `npx tsx scripts/import-risk-assessments.ts --source "<RA folder>" --out "<folder outside the repo>" [--config <config.json>]`.
+  - It writes `preview.json`, `report.md` and `config-starter.json`, and nothing to the database.
+  - It refuses an output folder inside the repo, because the report quotes client names. Keep the config outside the repo for the same reason.
+- The code is in `src/lib/risk-assessment-import/`:
+  - `docx-document.ts` reads Word XML.
+  - `parse-risk-assessment.ts` parses the standard layout, mapping columns by header label and grid position.
+  - `parse-hazard-category.ts` parses the COSHH files RA200–209. Each exposure route becomes a hazard, plus one hazard for use, handling and storage. First aid becomes notices. These files are always flagged for review.
+  - `sanitise.ts` handles D6.
+  - `plan-import.ts` covers revisions, keys, review flags and archive controls.
+- **First run, with no config.** All 859 current files parse, including the 7 that use "AREA WITH KNOWN HAZARDS" headers.
+  - 845 RAs and 8,266 hazards would be imported.
+  - 16,330 H/M/L ratings and 34 signature rows are dropped.
+  - Archive and superseded files add 14 new controls.
+  - 279 RAs are flagged for review. Most of these are bracketed title codes that are still unclassified.
+- **Next.** Alan or Simon classify the report's "Terms to classify" in the config: client terms, generic codes, title overrides and exclusions. Then re-run until the report is approved (D11).
+- **After approval:** the real import, which approves the RAs directly, staggers their review dates and sends a weekly digest; and the `ControlSuggestion` table (1.6).
+
+### 1.3 Read view in HTML: option A (effort S–M)
+
+- A shared `RiskAssessmentView` component renders the header, notices and hazard table. A completed RA also shows its 5×5 scores as coloured band cells built from semantic tokens (no palette classes), with a matrix legend.
+- Library RAs show hazards and controls with an "Unrated – complete for your company to rate" state.
+- Used in the admin preview, the library browser, customer documents, the kiosk and assignment sign-off.
+- Responsive: on a phone each hazard becomes a stacked card, with no sideways scrolling. A print stylesheet makes browser printing work.
+
+### 1.4 Formatted PDF export (effort M)
+
+- `src/lib/pdf/risk-assessment-pdf.tsx`, using React-PDF ([ADR-005](../decisions/005-pdf-react-pdf.md)). Landscape A4.
+- Each page repeats the header block and table headings. A completed RA's PDF adds a 5×5 matrix key.
+- Footer: reference, version, review date (company RAs only) and "Page X of Y". The tenant logo goes in the header.
+- Library RA PDFs are clearly marked as generic templates, not completed assessments.
+- PDFs are generated on demand and cached per template version. The signed completion PDF embeds the exact RA content that was signed.
+
+### 1.5 Editing and completion: option B (effort M–L)
+
+**Who can edit** (D4). Enforced in API routes as well as the UI.
+
+| Who                                                                  | Can edit                                                                                             |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Platform Admin, Tenant Admin                                         | Library RAs, through the existing publish and version flow. Any company RA, on the company's behalf. |
+| Customer Admin                                                       | Their own company's RAs.                                                                             |
+| Customer User with the new `canEditRiskAssessments` flag (a manager) | Their own company's RAs. The flag is granted by a Customer Admin or a Tenant Admin.                  |
+| Everyone else                                                        | Read-only.                                                                                           |
+
+**How a company uses an RA.**
+
+- **"Use for my company"** on a library RA makes a company draft. A user can also start a **"New blank RA"**.
+- **"Complete RA"** checks that every hazard has initial and residual 5×5 ratings, that the location is filled, and that a review period is set. It then publishes the RA with today's assessment date and the current user as assessor and owner.
+- When the library version moves on, completed copies show "Library updated: review changes", with a diff. The company's edits are never overwritten.
+
+**The editor.**
+
+- Table editing: add, delete, duplicate and drag to reorder rows.
+- Each rating uses a likelihood picker and a severity picker that show the score and band colour live.
+- Keyboard flow: Tab moves to the next cell, and Enter adds a row.
+- Drafts autosave, and changes after completion use the existing change-reason flow.
+
+### 1.6 Library scale and speed (effort M)
+
+- Add server-side search over title, reference and hazard text, plus category and sub-group filters and pagination. Fix the existing gap where `/customer/admin/templates` has no search.
+- **Control suggestions without AI.** While someone types a hazard, suggest controls from the control bank, which holds about 8,100 current hazard rows plus the new controls from the archive. This is quick and free.
+
+### 1.7 Future: AI drafts a new RA when the library has none (effort M–L)
+
+1. A search finds no match, and the user sees "Draft with AI".
+2. The user enters a short task description.
+3. The model drafts hazards and controls from the most similar library RAs and the control bank, so the draft matches the library's style.
+4. The output is structured JSON validated against the RA type. It becomes a company draft, which still has to be rated and completed by a person (1.5), so nothing is auto-published ([ADR-011](../decisions/011-cheap-llm-question-generation.md)).
+5. Usage is metered per tenant, and quota'd by plan.
+
+The same pipeline later turns any uploaded Word or PDF document into a structured form. This is gap 1 in the competitor review.
+
+## Workstream 2: Speed and simplicity (alongside workstream 1)
+
+1. **Performance baseline.** Measure the key flows and set a budget of under 1 second per interaction. (S–M)
+2. **Reviewer approval (P25) becomes opt-in per tenant.** (S)
+3. **Single "Publish update" button.** Hide the Plain Save vs Publish distinction, and show diffs on demand. (S)
+4. **Builder ergonomics for non-RA forms.** Paste a list to create fields, duplicate a field, and copy a template to many clients in one step. (M)
+
+## Workstream 3: Close the core gaps small clients need
+
+1. Training / sign-off matrix with XLSX and PDF export (S–M).
+2. Bulk user import and leavers (S–M).
+3. Certificate records with expiry (M).
+4. A sector starter library (S).
+
+Later, and only on demand: lightweight inspections, then corrective actions, then an incident form with a RIDDOR flag, then an offline PWA.
+
+## Workstream 4: SaaS foundations (before charging anyone except Simon)
+
+As in [SaaS and pricing](./saas-and-pricing.md): multi-tenancy enforcement, entitlements, Stripe billing, self-serve signup with the seeded library, legal pages and a DPA, and moving off the free infrastructure tiers. The library can be offered to every tenant (D9), so this is the only blocker to selling it.
+
+## Sequence
+
+| Step | Delivers                                                                                                                   | Workstreams        |
+| ---- | -------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| 1    | RA model with the 5×5 matrix, sanitised import dry run, archive control extraction, read view, PDF export.                 | 1.1–1.4, 2.1       |
+| 2    | Company drafts, completion and editing with permissions, library search and control suggestions. P25 approval made opt-in. | 1.5, 1.6, 2.2, 2.3 |
+| 3    | Training matrix, bulk users and leavers, certificates.                                                                     | 3                  |
+| 4    | SaaS foundations, then the first external customers.                                                                       | 4                  |
+| 5    | AI-drafted RAs, then AI document-to-form.                                                                                  | 1.7                |
+
+Each item goes through the `/feature` loop: types, tests, implementation, `npm run checks`, then docs.
+
+## Decisions (agreed 2026-12-17)
+
+| #   | Decision                                                                                                                                      |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | Use a 5×5 likelihood × severity matrix.                                                                                                       |
+| D2  | Drop the HH, HHH and M/H variants. They were severity variations, which the 5×5 severity scale replaces.                                      |
+| D3  | Company RAs need no consultant review by default. A tenant setting can require one.                                                           |
+| D4  | Customer Admins and flagged managers can edit their company's RAs.                                                                            |
+| D5  | Remove the original issue and review dates. The dates are set when a company completes an RA, using a review period the user enters manually. |
+| D6  | Remove all client and address references from imported RAs.                                                                                   |
+| D7  | Skip archived versions, but extract any control measures not already in the library into the control bank.                                    |
+| D8  | Remove AW Safety Management and every other "Assessed By" name. The user who completes the RA is the assessor and owner.                      |
+| D9  | We own the intellectual property in the library, so it can be offered to all tenants.                                                         |
+| D10 | The default 5×5 descriptors and bands follow the Mitti 5×5 matrix (see 1.1). Each tenant can adjust them.                                     |
+| D11 | Either Alan or Simon can approve the import sanitisation report.                                                                              |
+| D12 | Library RAs are reviewed by the consultancy about once a year, using a 12-month library review date.                                          |
+
+No decisions are open. The next step is step 1 in the sequence.

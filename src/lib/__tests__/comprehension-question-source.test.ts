@@ -36,6 +36,7 @@ function baseTemplate(
     sourceDocBlobPath: null,
     sourceDocOriginalBlobPath: null,
     sourceDocFileName: null,
+    riskAssessment: null,
     reviewDueAt: null,
     reviewPeriodMonths: 12,
     reviewOwnerId: null,

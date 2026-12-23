@@ -188,6 +188,8 @@ model CustomerCompany {
 // sourceDocBlobPath is always a PDF (Word originals are converted on upload for
 // tamper evidence); sourceDocOriginalBlobPath retains the Word file so it can
 // still be edited when the template is renewed.
+// sourceType 'risk-assessment' stores its hazards, ratings and assessment
+// record as structured JSON in riskAssessment (ADR-015).
 model DocumentTemplate {
   id                        String    @id @default(cuid())
   title                     String
@@ -204,6 +206,7 @@ model DocumentTemplate {
   sourceDocBlobPath         String? // converted, served PDF; upload templates only
   sourceDocOriginalBlobPath String? // retained Word original, for renewal edits; upload templates only
   sourceDocFileName         String? // original filename, for display; upload templates only
+  riskAssessment            Json? // RiskAssessmentContent (src/types/risk-assessment.ts); risk-assessment templates only (ADR-015)
   reviewDueAt               DateTime? // next scheduled review (default 12 months after publish); reset by publishing a version or "Reviewed - no changes"
   reviewPeriodMonths        Int       @default(12) // months between reviews; used to set reviewDueAt on create/publish/review
   reviewOwnerId             String? // userId of the admin responsible for the review; receives the 30/7/0-day reminder emails
