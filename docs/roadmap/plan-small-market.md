@@ -37,6 +37,8 @@ A consultant can complete an RA on a client's behalf, in which case the consulta
   - **Library content:**
     - `processOrActivity`
     - `notices`, a list of banner notices
+    - `notes`, optional text shown below the header fields (D17)
+    - `signatureBlocks`, one or two, each with a role (D20)
     - `hazards`, a list of `{ id, hazard, personsAtRisk, existingControls, furtherActions }`
   - **Completion fields, company RAs only:**
     - `location` and `assessedById`, the owner (D8)
@@ -95,7 +97,7 @@ A consultant can complete an RA on a client's behalf, in which case the consulta
 
 **What is dropped from every file:**
 
-- Issue and review dates, and the maximum review period (D5).
+- Issue and review dates (D5). The maximum review period is kept (D14).
 - "Assessed By": AW Safety Management or any named person (D8).
 - The location field, which is filled in when a company completes the RA.
 - All H/M/L ratings (D1, D2).
@@ -138,14 +140,16 @@ A consultant can complete an RA on a client's behalf, in which case the consulta
   - 845 RAs and 8,266 hazards would be imported.
   - 16,330 H/M/L ratings and 34 signature rows are dropped.
   - Archive and superseded files add 14 new controls.
-  - 279 RAs are flagged for review. Most of these are bracketed title codes that are still unclassified.
-- **Next.** Alan or Simon classify the report's "Terms to classify" in the config: client terms, generic codes, title overrides and exclusions. Then re-run until the report is approved (D11).
+  - Bracketed codes and company names are removed automatically (D16), so they no longer need classifying.
+- **Next.** Alan checks the Notes fields and the numbered titles by hand (D21). Then re-run until the report is approved (D11).
+- **Loaded 2026-12-24 (local database only).** `scripts/load-risk-assessments.ts` writes the 845 RAs from a dry-run `preview.json` as approved library templates under one tenant. Each is keyed by its import key, so re-running skips those already loaded. Review dates fall 12 to 23 months out, spread across the year in reference order. Each load is logged as an `import`. `--remove` takes the imported RAs out of the tenant. The 14 archive controls are not loaded: the control bank (1.6) does not exist yet.
 - **After approval:** the real import, which approves the RAs directly, staggers their review dates and sends a weekly digest; and the `ControlSuggestion` table (1.6).
 
 ### 1.3 Read view in HTML: option A (effort S–M)
 
 - A shared `RiskAssessmentView` component renders the header, notices and hazard table. A completed RA also shows its 5×5 scores as coloured band cells built from semantic tokens (no palette classes), with a matrix legend.
 - Library RAs show hazards and controls with an "Unrated – complete for your company to rate" state.
+- **Built 2026-12-24:** `RiskAssessmentView` (`src/components/risk-assessment/`), with its helpers in `src/lib/risk-assessment-view.ts`. It shows in the admin template preview only. Still to do: the other screens listed above, and a browser check of the phone and print layouts.
 - Used in the admin preview, the library browser, customer documents, the kiosk and assignment sign-off.
 - Responsive: on a phone each hazard becomes a stacked card, with no sideways scrolling. A print stylesheet makes browser printing work.
 
@@ -230,19 +234,36 @@ Each item goes through the `/feature` loop: types, tests, implementation, `npm r
 
 ## Decisions (agreed 2026-12-17)
 
-| #   | Decision                                                                                                                                      |
-| --- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| D1  | Use a 5×5 likelihood × severity matrix.                                                                                                       |
-| D2  | Drop the HH, HHH and M/H variants. They were severity variations, which the 5×5 severity scale replaces.                                      |
-| D3  | Company RAs need no consultant review by default. A tenant setting can require one.                                                           |
-| D4  | Customer Admins and flagged managers can edit their company's RAs.                                                                            |
-| D5  | Remove the original issue and review dates. The dates are set when a company completes an RA, using a review period the user enters manually. |
-| D6  | Remove all client and address references from imported RAs.                                                                                   |
-| D7  | Skip archived versions, but extract any control measures not already in the library into the control bank.                                    |
-| D8  | Remove AW Safety Management and every other "Assessed By" name. The user who completes the RA is the assessor and owner.                      |
-| D9  | We own the intellectual property in the library, so it can be offered to all tenants.                                                         |
-| D10 | The default 5×5 descriptors and bands follow the Mitti 5×5 matrix (see 1.1). Each tenant can adjust them.                                     |
-| D11 | Either Alan or Simon can approve the import sanitisation report.                                                                              |
-| D12 | Library RAs are reviewed by the consultancy about once a year, using a 12-month library review date.                                          |
+| #   | Decision                                                                                                                                                                                                                                                                                                                   |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | Use a 5×5 likelihood × severity matrix.                                                                                                                                                                                                                                                                                    |
+| D2  | Drop the HH, HHH and M/H variants. They were severity variations, which the 5×5 severity scale replaces.                                                                                                                                                                                                                   |
+| D3  | Company RAs need no consultant review by default. A tenant setting can require one.                                                                                                                                                                                                                                        |
+| D4  | Customer Admins and flagged managers can edit their company's RAs.                                                                                                                                                                                                                                                         |
+| D5  | Remove the original issue and review dates. The dates are set when a company completes an RA, using a review period the user enters manually.                                                                                                                                                                              |
+| D6  | Remove all client and address references from imported RAs.                                                                                                                                                                                                                                                                |
+| D7  | Skip archived versions, but extract any control measures not already in the library into the control bank.                                                                                                                                                                                                                 |
+| D8  | Remove AW Safety Management and every other "Assessed By" name. The user who completes the RA is the assessor and owner.                                                                                                                                                                                                   |
+| D9  | We own the intellectual property in the library, so it can be offered to all tenants.                                                                                                                                                                                                                                      |
+| D10 | The default 5×5 descriptors and bands follow the Mitti 5×5 matrix (see 1.1). Each tenant can adjust them.                                                                                                                                                                                                                  |
+| D11 | Either Alan or Simon can approve the import sanitisation report.                                                                                                                                                                                                                                                           |
+| D12 | Library RAs are reviewed by the consultancy about once a year, using a 12-month library review date.                                                                                                                                                                                                                       |
+| D13 | Every RA uses one header layout, in this order: Location, Assessment of Process / Risk, Reference Number, Date of Assessment / Last Review, Maximum Review Period, Assessed By, then an optional Notes field. Remove any other header field (for example Client, Site or Relevant Department). Agreed by Alan, 2026-12-24. |
+| D14 | On import, keep data only in: Assessment of Process / Risk, Reference Number, Maximum Review Period, Notes, and the hazard table (minus personal data). Location, Date of Assessment / Last Review and Assessed By keep their labels but no data. Agreed by Alan, 2026-12-24.                                              |
+| D15 | The footer Print Name, Signed and Date fields (every signature block) are always blank in the library. A company's completed RA fills them. Agreed by Alan, 2026-12-24.                                                                                                                                                    |
+| D16 | Remove company names, client names, site addresses and bracketed codes (for example "(GEN)", "(Bimson)") from titles, header and table text. Agreed by Alan, 2026-12-24.                                                                                                                                                   |
+| D17 | Notices that apply to the whole RA move from the hazard table into Notes. Example: "Young Persons / Work Experience to be appointed a Mentor…" in RA762.01. Agreed by Alan, 2026-12-24.                                                                                                                                    |
 
-No decisions are open. The next step is step 1 in the sequence.
+| D18 | The template reference is the reference in the file name (RA769.01 gives RA769). A different Reference Number in the header is replaced, and the change is shown in the report. Agreed by Alan, 2026-12-24. |
+| D19 | Proposed, not decided: link one RA to another (for example "See also RA035 Pressure Washing"). Until then, cross-reference text stays as written. Logged in [future considerations](../future-considerations.md). |
+| D20 | A template has one or two signature blocks, and at least one. Print name, signature and date are always blank on the template. Each block keeps its role from the source (for example "Mentor / Manager"). Agreed by Alan, 2026-12-24. Open: how the blocks are signed, and whether name and role are filled in automatically. |
+| D21 | Titles that are the same after removing names and codes are numbered, for example "Lone Working 1" and "Lone Working 2", so they can be merged later. Agreed by Alan, 2026-12-24. |
+| D22 | Left off the library for now: the sign-off line "This Risk Assessment is to be signed…" and the declaration beside the signature blocks ("By signing above…"). Either can be added to the template later if required. Agreed by Alan, 2026-12-24. |
+
+**Amendment to D5 (2026-12-24).** The maximum review period is now kept on import (D14), so it is no longer removed. The original issue and review dates are still removed.
+
+**Amendment to D13 (2026-12-24).** Every template has a Notes field, even when it is empty, so notes can be checked by hand later.
+
+**Implemented 2026-12-24.** The parser and sanitiser apply D13–D18, and the dry run was re-run. Client, company and site values from the header are removed from the text, with and without their legal suffix (D16). Titles that match after this are numbered (D21). Sign-off text is left off (D22). The `notes` and `signatureBlocks` fields are optional on `RiskAssessmentContent`, and the matrix validator does not yet check them.
+
+One item is open: how signature blocks are signed (D20).

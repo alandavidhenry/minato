@@ -44,7 +44,8 @@ const ACTIVITY_TYPE_LABELS: Record<ActivityType, string> = {
   [ActivityType.NEW_VERSION]: 'New Version',
   [ActivityType.RENAME]: 'Rename',
   [ActivityType.DELETE]: 'Delete',
-  [ActivityType.MOVE]: 'Move'
+  [ActivityType.MOVE]: 'Move',
+  [ActivityType.IMPORT]: 'Import'
 }
 
 function getActivityIcon(type: ActivityType) {

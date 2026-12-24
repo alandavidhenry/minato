@@ -38,9 +38,11 @@ Product plan: [roadmap](./roadmap/core-gaps.md). Past decisions: [ADRs](./decisi
 ## Small known gaps
 
 - RA import (plan 1.2): dry run only, so nothing is written to the database yet.
-  - Client names in titles are only flagged when bracketed, or when they match a header client, site or location value or a known pattern (Ltd, postcode, phone). An unbracketed name such as "Cumbria Granite & Marble - Overall Assessment" needs a `titles` override from the reviewer.
+  - Bracketed codes, postcodes, phone numbers, emails and company names are removed automatically (D16, D6). Unbracketed client names, such as "Cumbria Granite & Marble - Overall Assessment", are only flagged when they match a header client, site or location value. They need a `clientTerms` entry or a `titles` override from the reviewer.
+  - Cross-reference links between templates (D19, proposed). Text such as "See also RA035 Pressure Washing" is kept as written, not linked.
+  - Signature blocks (D20): the import keeps one or two blocks with their roles. How they are signed, and whether name and role are filled in automatically, is not yet decided.
   - Notices that sat between hazard rows lose their position. Notice and section headings mid-table are flagged for review.
-- Risk assessments (plan step 1a): data model only. No API route or screen reads or writes `riskAssessment` yet, and screens treat any non-`upload` template as a form. The template POST routes pass `sourceType` through unchecked; validate it, and the content with `isRiskAssessmentContent`, when the RA routes are built.
+- Risk assessments (plan 1.3): the read view is in the admin template preview only. Not yet in the library browser, customer documents, kiosk or sign-off, and not yet checked in a browser (phone layout and print). No API route writes `riskAssessment` yet. The template POST routes pass `sourceType` through unchecked; validate it, and the content with `isRiskAssessmentContent`, when the RA routes are built.
 
 - Customer Admin completions view may show duplicate template rows (P2).
 - `/customer/admin/templates` lacks category grouping and search (P20).

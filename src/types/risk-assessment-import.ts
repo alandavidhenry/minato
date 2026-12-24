@@ -28,6 +28,8 @@ export type ImportWarningCode =
   | 'text-outside-table'
   | 'extra-tables'
   | 'unknown-header-label'
+  | 'review-period-unparsed'
+  | 'signature-blocks-unsupported'
 
 export interface ImportWarning {
   code: ImportWarningCode
@@ -47,6 +49,8 @@ export interface ParsedRiskAssessment {
   content: RiskAssessmentContent | null
   /** Source values that are deliberately not imported (D1, D5, D8) */
   dropped: {
+    /** Header Reference Number as written; the file name's reference wins (D18) */
+    reference: string | null
     location: string | null
     assessedBy: string | null
     /** Client, company, site or department values from the header (D6) */
@@ -64,8 +68,6 @@ export interface SanitiseConfig {
    * removes the term, with its brackets when it was bracketed.
    */
   clientTerms: Record<string, string>
-  /** Bracketed codes that are generic, e.g. 'GEN', 'AG' */
-  keepCodes: string[]
   /** Title overrides by file name */
   titles: Record<string, string>
   /** File names to leave out of the import entirely */
@@ -78,7 +80,6 @@ export type SensitiveFlagKind =
   | 'email'
   | 'company-name'
   | 'client-detail'
-  | 'bracketed-code'
   | 'assessor-name'
 
 export interface SensitiveFlag {

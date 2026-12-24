@@ -18,8 +18,7 @@ const CONFIG: SanitiseConfig = {
     Bimson: '',
     'Cumbria X-Press': 'the company',
     'Mocketts Farm': 'the farm'
-  },
-  keepCodes: ['GEN', 'AG']
+  }
 }
 
 function parsed(
@@ -45,6 +44,7 @@ function parsed(
       ]
     },
     dropped: {
+      reference: null,
       location: 'Bimson Yard',
       assessedBy: 'AW Safety Management',
       clientDetails: [],
@@ -180,19 +180,138 @@ describe('sanitiseRiskAssessment', () => {
     })
   })
 
-  it('flags bracketed title codes that are not on the keep list', () => {
+  it('removes every bracketed code from the title and records it', () => {
     const result = sanitiseRiskAssessment(
       parsed({ title: 'Yard (GEN) (CXP)' }),
       EMPTY_SANITISE_CONFIG
     )
-    const codes = result.flags
-      .filter((f) => f.kind === 'bracketed-code')
-      .map((f) => f.match)
 
-    expect(codes).toEqual(['GEN', 'CXP'])
-    expect(
-      sanitiseRiskAssessment(parsed({ title: 'Yard (GEN)' }), CONFIG).flags
-    ).not.toContainEqual(expect.objectContaining({ kind: 'bracketed-code' }))
+    expect(result.title).toBe('Yard')
+    expect(result.changes).toContainEqual({
+      field: 'title',
+      before: 'Yard (GEN) (CXP)',
+      after: 'Yard'
+    })
+  })
+
+  it('removes postcodes, phone numbers, emails and company names from the text', () => {
+    const result = sanitiseRiskAssessment(
+      parsed({
+        dropped: { ...parsed().dropped, location: null },
+        content: {
+          ...parsed().content!,
+          notices: [
+            'Call 01768 123456 or email safety@example.co.uk',
+            'Hire from Penrith Plant Hire Ltd today, deliver to CA11 9BN'
+          ]
+        }
+      }),
+      EMPTY_SANITISE_CONFIG
+    )
+
+    expect(result.content.notices).toEqual([
+      'Call or email',
+      'Hire from today, deliver to'
+    ])
+    expect(result.changes).toContainEqual({
+      field: 'notices[1]',
+      before: 'Hire from Penrith Plant Hire Ltd today, deliver to CA11 9BN',
+      after: 'Hire from today, deliver to'
+    })
+    expect(result.flags).toEqual([])
+  })
+
+  it('cleans the notes field like other text', () => {
+    const result = sanitiseRiskAssessment(
+      parsed({
+        content: {
+          ...parsed().content!,
+          notes: 'Mentor needed. Contact Cumbria X-Press at 01768 123456'
+        }
+      }),
+      CONFIG
+    )
+
+    expect(result.content.notes).toBe('Mentor needed. Contact the company at')
+    expect(result.changes).toContainEqual(
+      expect.objectContaining({ field: 'notes' })
+    )
+  })
+
+  it('takes the reference from the file name and reports a different header reference', () => {
+    const result = sanitiseRiskAssessment(
+      parsed({
+        dropped: { ...parsed().dropped, reference: 'RA455.01' }
+      }),
+      CONFIG
+    )
+
+    expect(result.content.reference).toBe('RA098')
+    expect(result.changes).toContainEqual({
+      field: 'reference',
+      before: 'RA455.01',
+      after: 'RA098'
+    })
+  })
+
+  it('reports no reference change when the header matches the file name', () => {
+    const result = sanitiseRiskAssessment(
+      parsed({
+        dropped: { ...parsed().dropped, reference: 'RA098.05' }
+      }),
+      CONFIG
+    )
+
+    expect(result.changes).not.toContainEqual(
+      expect.objectContaining({ field: 'reference' })
+    )
+  })
+
+  it('removes header client names from the text, with and without Ltd', () => {
+    const base = parsed()
+    const result = sanitiseRiskAssessment(
+      parsed({
+        dropped: {
+          ...base.dropped,
+          location: null,
+          clientDetails: ['Cumbria X-Press Ltd']
+        },
+        content: {
+          ...base.content!,
+          notices: ['Cumbria X-press drivers must report'],
+          hazards: [
+            {
+              id: 'h1',
+              hazard: 'Loads',
+              personsAtRisk: 'Cumbria X-press employees',
+              existingControls: '',
+              furtherActions: ''
+            }
+          ]
+        }
+      }),
+      EMPTY_SANITISE_CONFIG
+    )
+
+    expect(result.content.notices).toEqual(['drivers must report'])
+    expect(result.content.hazards[0].personsAtRisk).toBe('employees')
+    expect(result.flags).toEqual([])
+  })
+
+  it('removes brackets from a process or activity line', () => {
+    const result = sanitiseRiskAssessment(
+      parsed({
+        content: {
+          ...parsed().content!,
+          processOrActivity: 'Young Persons & Work Experience (Handy Concrete)'
+        }
+      }),
+      EMPTY_SANITISE_CONFIG
+    )
+
+    expect(result.content.processOrActivity).toBe(
+      'Young Persons & Work Experience'
+    )
   })
 
   it('flags a named assessor or client detail that appears in the text', () => {
@@ -216,11 +335,7 @@ describe('sanitiseRiskAssessment', () => {
       field: 'notices[0]',
       match: 'Jo Smith'
     })
-    expect(result.flags).toContainEqual({
-      kind: 'client-detail',
-      field: 'notices[0]',
-      match: 'Haulage Depot'
-    })
+    expect(result.content.notices).toEqual(['Report to Jo Smith at the'])
   })
 
   it('does not treat the consultancy as a named assessor', () => {

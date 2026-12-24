@@ -8,7 +8,7 @@
 // --source  the folder of .docx files; archived versions are read from its Archive subfolder
 // --out     where to write preview.json, report.md and config-starter.json; must be outside the repo,
 //           because the report quotes client names
-// --config  client terms, generic codes, title overrides and exclusions (see SanitiseConfig)
+// --config  client terms, title overrides and exclusions (see SanitiseConfig)
 import {
   existsSync,
   mkdirSync,
@@ -25,6 +25,7 @@ import { parseRiskAssessment } from '../src/lib/risk-assessment-import/parse-ris
 import {
   buildImportCandidates,
   extractControlSuggestions,
+  importKey,
   selectLatestRevisions
 } from '../src/lib/risk-assessment-import/plan-import'
 import {
@@ -48,7 +49,6 @@ function loadConfig(file: string | undefined): SanitiseConfig {
   const raw = JSON.parse(readFileSync(file, 'utf8')) as Partial<SanitiseConfig>
   return {
     clientTerms: raw.clientTerms ?? {},
-    keepCodes: raw.keepCodes ?? [],
     titles: raw.titles ?? {},
     exclude: raw.exclude ?? []
   }
@@ -159,13 +159,10 @@ function main() {
   // Terms for Alan or Simon to classify in the config (D6, D11)
   // Terms already in the config are classified, so they are not listed again
   const classified = new Set(
-    [...Object.keys(config.clientTerms), ...config.keepCodes].map((t) =>
-      t.toLowerCase()
-    )
+    Object.keys(config.clientTerms).map((t) => t.toLowerCase())
   )
   const open = (value: string | null) =>
     value !== null && !classified.has(value.toLowerCase())
-  const codes = new Tally()
   const clientDetails = new Tally()
   const locations = new Tally()
   const assessors = new Tally()
@@ -186,8 +183,7 @@ function main() {
   }
   for (const c of plan.candidates) {
     for (const f of c.flags) {
-      if (f.kind === 'bracketed-code') codes.add(f.match, c.fileName)
-      else found.add(`${f.kind}: ${f.match}`, c.fileName)
+      found.add(`${f.kind}: ${f.match}`, c.fileName)
     }
   }
 
@@ -214,6 +210,23 @@ function main() {
     ['H/M/L ratings dropped (D1, D2)', ratings],
     ['Signature rows dropped', signatures],
     ['Sanitisation changes', changes],
+    [
+      'References corrected to the file name (D18)',
+      plan.candidates.reduce(
+        (n, c) => n + c.changes.filter((ch) => ch.field === 'reference').length,
+        0
+      )
+    ],
+    [
+      'Library RAs with two signature blocks',
+      plan.candidates.filter(
+        (c) => (c.content.signatureBlocks ?? []).length === 2
+      ).length
+    ],
+    [
+      'Library RAs with notes text (every RA has a Notes field, D13)',
+      plan.candidates.filter((c) => c.content.notes).length
+    ],
     ['New controls for the control bank (D7)', controls.suggestions.length],
     ['Archive controls dropped as still client-specific', controls.flaggedCount]
   ]
@@ -234,13 +247,8 @@ function main() {
     '',
     '## Terms to classify',
     '',
-    'Add client terms to `clientTerms` (with a replacement, or "" to remove), generic codes to `keepCodes`, and files to drop to `exclude`. `config-starter.json` lists these.',
+    'Bracketed codes, postcodes, phone numbers, emails and company names are removed automatically (D16, D6). Add client names that appear in the text to `clientTerms` (with a replacement, or "" to remove), and files to drop to `exclude`. `config-starter.json` lists the rest.',
     '',
-    ...tallyTable(
-      'Bracketed title codes',
-      'Sector codes (e.g. GEN, AG) go in keepCodes; client codes go in clientTerms.',
-      codes
-    ),
     ...tallyTable(
       'Client, company, site and department values',
       'From header fields such as "Client:" and "Site:". These are dropped; they are listed so they can be added as client terms if they appear in the text.',
@@ -285,13 +293,13 @@ function main() {
   lines.push(`## Superseded revisions (${superseded.length})`, '')
   for (const s of superseded) {
     const kept = latest.find(
-      (l) => l.reference === s.reference && l.title === s.title
+      (l) => importKey(l.reference, l.title) === importKey(s.reference, s.title)
     )
     lines.push(`- ${s.fileName} → kept ${kept?.fileName ?? '?'}`)
   }
   lines.push(
     '',
-    `## Same title after sanitising (${plan.duplicateTitles.length})`,
+    `## Titles numbered to keep them unique (D21): ${plan.duplicateTitles.length} groups`,
     ''
   )
   for (const d of plan.duplicateTitles) {
@@ -334,7 +342,6 @@ function main() {
       {
         ...config,
         _toClassify: {
-          bracketedCodes: codes.rows().map((r) => r.value),
           clientDetails: clientDetails.rows().map((r) => r.value),
           locations: locations.rows().map((r) => r.value),
           assessors: assessors.rows().map((r) => r.value)

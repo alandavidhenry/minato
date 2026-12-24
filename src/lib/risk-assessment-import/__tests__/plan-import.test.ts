@@ -43,6 +43,7 @@ function parsed(
       hazards: [hazard('Fire', 'Extinguishers next to the machine.')]
     },
     dropped: {
+      reference: null,
       location: null,
       assessedBy: null,
       clientDetails: [],
@@ -126,7 +127,11 @@ describe('buildImportCandidates', () => {
   })
 
   it('marks files with flags or review warnings as needing review', () => {
-    const flagged = parsed('RA001.01 - Yard (CXP).docx')
+    const base = parsed('RA001.01 - Yard.docx')
+    const flagged = parsed('RA001.01 - Yard.docx', {
+      dropped: { ...base.dropped, location: 'Ulting' },
+      content: { ...base.content!, notices: ['Ulting car park'] }
+    })
     const warned = parsed('RA002.01 - Tyres.docx', {
       warnings: [{ code: 'tabular-content' }]
     })
@@ -152,6 +157,10 @@ describe('buildImportCandidates', () => {
 
     expect(result.duplicateTitles).toEqual([
       { title: 'Loading Lorries', fileNames: [a.fileName, b.fileName] }
+    ])
+    expect(result.candidates.map((c) => c.title)).toEqual([
+      'Loading Lorries 1',
+      'Loading Lorries 2'
     ])
   })
 })
@@ -237,7 +246,7 @@ describe('extractControlSuggestions', () => {
     expect(result.suggestions).toHaveLength(1)
   })
 
-  it('sanitises suggestions and drops ones that still look client-specific', () => {
+  it('removes personal details from suggestions and keeps the rest', () => {
     const result = extractControlSuggestions(
       [
         archived(
@@ -249,9 +258,10 @@ describe('extractControlSuggestions', () => {
     )
 
     expect(result.suggestions.map((s) => s.control)).toEqual([
-      'All drivers to wear hi-vis at all times.'
+      'All drivers to wear hi-vis at all times.',
+      'Call for keys.'
     ])
-    expect(result.flaggedCount).toBe(1)
+    expect(result.flaggedCount).toBe(0)
   })
 
   it('skips files the parser could not read', () => {

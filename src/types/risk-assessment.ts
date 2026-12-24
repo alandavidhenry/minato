@@ -51,12 +51,31 @@ export interface RiskAssessmentContent {
   /** Site or area assessed. Company RAs only. */
   location?: string | null
   /**
-   * Review period the assessor chose, in months. Company RAs only. Kept in
-   * the content because it must be set explicitly (the DocumentTemplate
-   * column always has a default); copied to the column on completion.
+   * Review period in months. A library RA carries the Maximum Review Period
+   * from its template as the standard. A company RA's value is the one the
+   * assessor chose. It is kept in the content because it must be set
+   * explicitly (the DocumentTemplate column always has a default); copied to
+   * the column on completion.
    */
   reviewPeriodMonths?: number | null
   assessment?: RiskAssessmentRecord | null
+  /**
+   * Notes shown below the header fields, for example a mentor requirement.
+   * Every imported template has the field; it is empty when there is nothing
+   * in it (D13).
+   */
+  notes?: string | null
+  /**
+   * Signature blocks at the foot of the RA: one or two, and at least one.
+   * `role` names who signs (for example 'Mentor / Manager'). Print name,
+   * signature and date are always blank on the template. Absent means one
+   * block with no role.
+   */
+  signatureBlocks?: SignatureBlock[]
+}
+
+export interface SignatureBlock {
+  role: string | null
 }
 
 export type RiskBandId =

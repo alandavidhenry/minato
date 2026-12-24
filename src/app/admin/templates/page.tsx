@@ -40,6 +40,7 @@ import {
   type DocumentTemplateUploadMode
 } from '@/types/document-template'
 import type { FormField } from '@/types/form-schema'
+import type { RiskAssessmentContent } from '@/types/risk-assessment'
 
 import type { ColumnDef } from '@tanstack/react-table'
 
@@ -59,6 +60,7 @@ interface Template {
   sourceType: DocumentTemplateSourceType
   uploadMode: DocumentTemplateUploadMode | null
   sourceDocFileName: string | null
+  riskAssessment?: RiskAssessmentContent | null
   reviewDueAt: string | null
   reviewOwnerId: string | null
   reviewPeriodMonths: number
