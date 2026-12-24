@@ -15,6 +15,7 @@ import type {
 import {
   applyClientTerms,
   findSensitiveText,
+  removeAutomatic,
   sanitiseRiskAssessment
 } from './sanitise'
 
@@ -101,20 +102,29 @@ export function buildImportCandidates(
     })
   }
 
-  const byTitle = new Map<string, string[]>()
+  // Titles that are the same after sanitising are numbered, e.g. 'Lone
+  // Working 1' and 'Lone Working 2', so they can be merged later (D21).
+  const byTitle = new Map<string, ImportCandidate[]>()
   for (const c of candidates) {
     const key = normalise(c.title)
-    byTitle.set(key, [...(byTitle.get(key) ?? []), c.fileName])
+    byTitle.set(key, [...(byTitle.get(key) ?? []), c])
   }
-  const duplicateTitles = candidates
-    .filter((c) => {
-      const names = byTitle.get(normalise(c.title)) ?? []
-      return names.length > 1 && names[0] === c.fileName
+  const duplicateTitles: { title: string; fileNames: string[] }[] = []
+  for (const group of byTitle.values()) {
+    if (group.length < 2) continue
+    const ordered = [...group].sort((a, b) =>
+      a.fileName.localeCompare(b.fileName)
+    )
+    duplicateTitles.push({
+      title: ordered[0].title,
+      fileNames: ordered.map((c) => c.fileName)
     })
-    .map((c) => ({
-      title: c.title,
-      fileNames: byTitle.get(normalise(c.title)) ?? []
-    }))
+    ordered.forEach((c, i) => {
+      const before = c.title
+      c.title = `${before} ${i + 1}`
+      c.changes.push({ field: 'title', before, after: c.title })
+    })
+  }
 
   return { candidates, excluded, unsupported, duplicateTitles }
 }
@@ -189,8 +199,8 @@ export function extractControlSuggestions(
       }
       known.add(normalised)
 
-      const clean = applyClientTerms(control, config)
-      const cleanHazard = applyClientTerms(hazard, config)
+      const clean = removeAutomatic(applyClientTerms(control, config)).text
+      const cleanHazard = removeAutomatic(applyClientTerms(hazard, config)).text
       if (
         findSensitiveText(`${cleanHazard}\n${clean}`, 'control', config)
           .length > 0

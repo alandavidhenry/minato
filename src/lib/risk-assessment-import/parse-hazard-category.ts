@@ -10,6 +10,8 @@ import type {
   ParsedRiskAssessment
 } from '@/types/risk-assessment-import'
 
+import { parseReviewPeriod } from './parse-review-period'
+
 type Dropped = ParsedRiskAssessment['dropped']
 
 const HEADINGS: [RegExp, string][] = [
@@ -46,6 +48,7 @@ export function readHazardCategoryTable(
 ): RiskAssessmentContent {
   let category = ''
   let persons = ''
+  let reviewPeriodMonths: number | null = null
   const notices: string[] = []
   const sections = new Map<string, string>()
   const routes: string[] = []
@@ -126,7 +129,10 @@ export function readHazardCategoryTable(
     reference,
     processOrActivity: `Hazardous substances: ${category}`,
     notices: leadNotices,
-    hazards
+    hazards,
+    notes: '',
+    reviewPeriodMonths,
+    signatureBlocks: [{ role: null }]
   }
 
   // Label/value pairs before the first section heading. A single cell is
@@ -142,7 +148,12 @@ export function readHazardCategoryTable(
       if (label.startsWith('hazard category')) category = value
       else if (label.startsWith('persons at risk')) persons = value
       else if (label.startsWith('assessed by')) dropped.assessedBy = value
-      else if (/date|review/.test(label)) dropped.dates.push(value)
+      else if (/review period|maximum review/.test(label)) {
+        // Kept as the template's review period (D14); otherwise shown in the report
+        const months = parseReviewPeriod(value)
+        if (months === null) dropped.dates.push(value)
+        else reviewPeriodMonths = months
+      } else if (/date|review/.test(label)) dropped.dates.push(value)
     }
   }
 }

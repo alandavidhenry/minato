@@ -139,6 +139,9 @@ describe('parseRiskAssessment', () => {
       notices: [
         'Any queries arising from this risk assessment shall be addressed immediately with Line Management'
       ],
+      notes: '',
+      reviewPeriodMonths: 24,
+      signatureBlocks: [{ role: null }],
       hazards: [
         {
           id: 'h1',
@@ -166,10 +169,11 @@ describe('parseRiskAssessment', () => {
     )
 
     expect(result.dropped).toEqual({
+      reference: 'RA066.02',
       location: 'On Site',
       assessedBy: 'AW Safety Management',
       clientDetails: [],
-      dates: ['29/09/2021', '2 Years'],
+      dates: ['29/09/2021'],
       ratingCount: 2,
       signatureRowCount: 0
     })
@@ -269,6 +273,137 @@ describe('parseRiskAssessment', () => {
 
     expect(result.dropped.signatureRowCount).toBe(3)
     expect(result.content?.notices).toHaveLength(1)
+  })
+
+  it('puts single lines above the first hazard in notes, not notices', () => {
+    const result = parseRiskAssessment(
+      FILE,
+      document(
+        row(['Young people need a mentor', 9]),
+        row(['See also H&S Management System 03.038', 9]),
+        hazardRow('Fire', 'Anyone', 'Extinguishers.', 'None.')
+      )
+    )
+
+    expect(result.content?.notes).toBe(
+      'Young people need a mentor\nSee also H&S Management System 03.038'
+    )
+    expect(result.content?.notices).not.toContain('Young people need a mentor')
+  })
+
+  it('keeps a line between hazards as a notice, not a note', () => {
+    const result = parseRiskAssessment(
+      FILE,
+      document(
+        hazardRow('Fire', 'Anyone', 'Extinguishers.', 'None.'),
+        row(['Safe stop: apply the handbrake', 9]),
+        hazardRow('Noise', 'Operators', 'Ear defenders.', 'None.')
+      )
+    )
+
+    expect(result.content?.notes).toBe('')
+    expect(result.content?.notices).toContain('Safe stop: apply the handbrake')
+  })
+
+  it('reads one or two signature blocks and their roles from the footer', () => {
+    const result = parseRiskAssessment(
+      FILE,
+      document(
+        hazardRow('Fire', 'Anyone', 'Extinguishers.', 'None.'),
+        row(['Print Name:', 3], ['', 2], ['Print Name:', 2], ['', 2]),
+        row(
+          ['Signed\n(Young / Work Experience Person)', 3],
+          ['', 2],
+          ['Signed\n(Mentor / Manager', 2],
+          ['', 2]
+        ),
+        row(['Date:', 3], ['', 2], ['Date:', 2], ['', 2])
+      )
+    )
+
+    expect(result.content?.signatureBlocks).toEqual([
+      { role: 'Young / Work Experience Person' },
+      { role: 'Mentor / Manager' }
+    ])
+    expect(result.dropped.signatureRowCount).toBe(3)
+    expect(result.warnings).toEqual([])
+  })
+
+  it('keeps two signature blocks and warns when there are more', () => {
+    const result = parseRiskAssessment(
+      FILE,
+      document(
+        hazardRow('Fire', 'Anyone', 'Extinguishers.', 'None.'),
+        row(['Signed (A)', 3], ['Signed (B)', 3], ['Signed (C)', 3])
+      )
+    )
+
+    expect(result.content?.signatureBlocks).toHaveLength(2)
+    expect(result.warnings).toContainEqual({
+      code: 'signature-blocks-unsupported'
+    })
+  })
+
+  it('reads the Maximum Review Period and warns when it cannot be read', () => {
+    const result = parseRiskAssessment(FILE, [
+      {
+        kind: 'table',
+        rows: [
+          TITLE,
+          row(['Maximum Review Period:', 2], ['Sometimes', 2]),
+          HAZARD_HEADER,
+          SUB_HEADER,
+          hazardRow('Fire', 'Anyone', 'Extinguishers.', 'None.')
+        ]
+      }
+    ])
+
+    expect(result.content?.reviewPeriodMonths).toBeNull()
+    expect(result.dropped.dates).toEqual([])
+    expect(result.warnings).toContainEqual({
+      code: 'review-period-unparsed',
+      detail: 'Sometimes'
+    })
+  })
+
+  it('reads the review period from the first line of its cell and keeps the rest as a note', () => {
+    const result = parseRiskAssessment(FILE, [
+      {
+        kind: 'table',
+        rows: [
+          TITLE,
+          row(
+            ['Maximum Review Period:', 2],
+            ['2 Years\n(Employees consulted monthly)', 2]
+          ),
+          HAZARD_HEADER,
+          SUB_HEADER,
+          hazardRow('Fire', 'Anyone', 'Extinguishers.', 'None.')
+        ]
+      }
+    ])
+
+    expect(result.content?.reviewPeriodMonths).toBe(24)
+    expect(result.content?.notes).toBe('(Employees consulted monthly)')
+    expect(result.warnings).toEqual([])
+  })
+
+  it('leaves off the sign-off line and counts it with the signature rows', () => {
+    const result = parseRiskAssessment(
+      FILE,
+      document(
+        hazardRow('Fire', 'Anyone', 'Extinguishers.', 'None.'),
+        row([
+          'This Risk Assessment is to be signed / dated by the worker and the Manager',
+          9
+        ])
+      )
+    )
+
+    expect(result.content?.notices).toEqual([
+      'Any queries arising from this risk assessment shall be addressed immediately with Line Management'
+    ])
+    expect(result.dropped.signatureRowCount).toBe(1)
   })
 
   it('keeps tabular rows as notices and flags them for review', () => {
@@ -618,8 +753,9 @@ describe('parseRiskAssessment: hazard category (COSHH) layout', () => {
 
     expect(result.dropped).toMatchObject({
       assessedBy: 'AW Safety Management',
-      dates: ['17/09/2021', '2 Years']
+      dates: ['17/09/2021']
     })
+    expect(result.content?.reviewPeriodMonths).toBe(24)
     expect(result.warnings).toEqual([{ code: 'hazard-category-layout' }])
   })
 })

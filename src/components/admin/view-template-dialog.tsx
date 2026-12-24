@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react'
 
 import { TemplateVersionHistory } from '@/components/admin/template-version-history'
 import { FormFieldRenderer } from '@/components/form-field-renderer'
+import { RiskAssessmentView } from '@/components/risk-assessment/risk-assessment-view'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -19,6 +20,7 @@ import { toast } from '@/components/ui/use-toast'
 import { isFieldVisible } from '@/lib/form-schema-utils'
 import type { DocumentTemplateSourceType } from '@/types/document-template'
 import type { FormField } from '@/types/form-schema'
+import type { RiskAssessmentContent } from '@/types/risk-assessment'
 
 const PDFRenderer = dynamic(
   () =>
@@ -36,6 +38,7 @@ interface Template {
   version: number
   sourceType?: DocumentTemplateSourceType
   sourceDocFileName?: string | null
+  riskAssessment?: RiskAssessmentContent | null
   reviewDueAt?: string | null
   lastReviewedAt?: string | null
 }
@@ -136,7 +139,13 @@ export function ViewTemplateDialog({
           </TabsList>
 
           <TabsContent value='preview' className='space-y-5 pt-2'>
-            {template.sourceType === 'upload' ? (
+            {template.sourceType === 'risk-assessment' &&
+            template.riskAssessment ? (
+              <RiskAssessmentView
+                content={template.riskAssessment}
+                title={template.title}
+              />
+            ) : template.sourceType === 'upload' ? (
               <PDFRenderer
                 pdfData={pdfData}
                 isLoading={isPdfLoading}

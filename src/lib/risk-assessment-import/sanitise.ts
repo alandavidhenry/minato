@@ -12,7 +12,6 @@ import type {
 
 export const EMPTY_SANITISE_CONFIG: SanitiseConfig = {
   clientTerms: {},
-  keepCodes: [],
   titles: {},
   exclude: []
 }
@@ -110,6 +109,45 @@ export function applyClientTerms(text: string, config: SanitiseConfig): string {
   return tidy(out)
 }
 
+/**
+ * Removes every bracketed segment, e.g. '(GEN)' or '(Handy Concrete)' (D16).
+ * Used for names only: titles and process or activity lines.
+ */
+export function removeBrackets(text: string): string {
+  return tidy(text.replace(/\s*\([^()]*\)/g, ''))
+}
+
+/**
+ * Removes postcodes, phone numbers, emails and company names (D6, D16). Each
+ * match is returned so the report can show it.
+ */
+export function removeAutomatic(text: string): {
+  text: string
+  removed: string[]
+} {
+  const removed: string[] = []
+  let out = text
+  for (const [, pattern] of PATTERNS) {
+    out = out.replace(pattern, (match) => {
+      removed.push(match)
+      return ''
+    })
+  }
+  return { text: removed.length > 0 ? tidy(out) : text, removed }
+}
+
+// A company name without its legal suffix: 'Acme Ltd' gives 'Acme'
+function stripLegalSuffix(name: string): string {
+  return name.replace(/\s+(ltd|limited|plc|llp)\.?$/i, '').trim()
+}
+
+// The library reference inside a Reference Number value, e.g. 'RA455' from
+// 'RA455.01'. Null when the value holds no reference.
+function referenceIn(value: string): string | null {
+  const match = /RA\d{3}[A-Z]?/i.exec(value)
+  return match ? match[0].toUpperCase() : null
+}
+
 export function isGenericLocation(value: string): boolean {
   return value
     .toLowerCase()
@@ -147,6 +185,11 @@ function textFields(
       field: 'processOrActivity',
       get: () => content.processOrActivity,
       set: (v) => (content.processOrActivity = v)
+    },
+    {
+      field: 'notes',
+      get: () => content.notes ?? '',
+      set: (v) => (content.notes = v)
     },
     ...content.notices.map((_, i) => ({
       field: `notices[${i}]`,
@@ -191,29 +234,55 @@ export function sanitiseRiskAssessment(
   if (assessedBy && !CONSULTANCY.test(assessedBy)) {
     knownTerms.push({ kind: 'assessor-name', term: assessedBy })
   }
-  for (const detail of clientDetails) {
-    knownTerms.push({ kind: 'client-detail', term: detail })
-  }
   if (location && !isGenericLocation(location)) {
     knownTerms.push({ kind: 'client-detail', term: location })
   }
 
+  // Client, company and site values from the header are removed from the
+  // text, with and without the legal suffix (D16). A configured term wins.
+  const headerRemovals: Record<string, string> = {}
+  for (const detail of clientDetails) {
+    for (const term of [detail, stripLegalSuffix(detail)]) {
+      if (term.length >= 4 && !(term in config.clientTerms)) {
+        headerRemovals[term] = ''
+      }
+    }
+  }
+  const names: SanitiseConfig = {
+    ...config,
+    clientTerms: { ...headerRemovals, ...config.clientTerms }
+  }
+
+  // The reference is always the file name's (D18). A different Reference
+  // Number in the header is replaced, and the change is reported.
+  const headerReference = parsed.dropped.reference
+  if (headerReference) {
+    const written = referenceIn(headerReference)
+    if (written !== null && written !== parsed.reference) {
+      changes.push({
+        field: 'reference',
+        before: headerReference,
+        after: parsed.reference
+      })
+    }
+  }
+
+  // Names: client terms, then brackets (D16), then postcodes, phone numbers,
+  // emails and company names (D6). A title override is used as written.
+  const override = config.titles[parsed.fileName]
   const title =
-    config.titles[parsed.fileName] ?? applyClientTerms(parsed.title, config)
+    override ??
+    removeAutomatic(removeBrackets(applyClientTerms(parsed.title, names))).text
   if (title !== parsed.title) {
     changes.push({ field: 'title', before: parsed.title, after: title })
-  }
-  const keep = new Set(config.keepCodes.map((c) => c.toLowerCase()))
-  for (const match of title.matchAll(/\(([^()]+)\)/g)) {
-    if (!keep.has(match[1].trim().toLowerCase())) {
-      flags.push({ kind: 'bracketed-code', field: 'title', match: match[1] })
-    }
   }
   flags.push(...findSensitiveText(title, 'title', config, knownTerms))
 
   for (const { field, get, set } of textFields(content)) {
     const before = get()
-    const after = applyClientTerms(before, config)
+    let after = applyClientTerms(before, names)
+    if (field === 'processOrActivity') after = removeBrackets(after)
+    after = removeAutomatic(after).text
     if (after !== before) {
       set(after)
       changes.push({ field, before, after })

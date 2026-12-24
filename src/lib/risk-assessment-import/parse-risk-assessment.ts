@@ -3,7 +3,7 @@
 // (location, dates, assessor, H/M/L ratings) are recorded in `dropped` so the
 // report can show them. Columns are mapped by header label and grid
 // position, so merged and missing columns still land in the right field.
-import type { RiskHazard } from '@/types/risk-assessment'
+import type { RiskHazard, SignatureBlock } from '@/types/risk-assessment'
 import type {
   DocxBlock,
   DocxCell,
@@ -15,6 +15,7 @@ import {
   isHazardCategoryTable,
   readHazardCategoryTable
 } from './parse-hazard-category'
+import { parseReviewPeriod } from './parse-review-period'
 
 type ColumnKind =
   | 'hazard'
@@ -89,6 +90,7 @@ type HeaderLabel =
   | 'reference'
   | 'process'
   | 'date'
+  | 'review-period'
   | 'assessor'
   | 'persons'
   | 'client'
@@ -101,6 +103,7 @@ function headerLabel(text: string): HeaderLabel | 'unknown' | null {
     [/^(assessment of|process|activity|task|work activity)/, 'process'],
     [/^(persons|those) at risk/, 'persons'],
     [/^(client|customer|company|site|(relevant )?department)\b/, 'client'],
+    [/^(maximum )?review period|^maximum review/, 'review-period'],
     [/date|review/, 'date'],
     [/^assess(ed|or)\b/, 'assessor']
   ]
@@ -119,6 +122,19 @@ function isSignatureRow(texts: string[]): boolean {
   return texts.every((t) => SIGNATURE.test(t))
 }
 
+// The role under a 'Signed' label, e.g. 'Signed (Mentor / Manager)'
+function signatureRole(text: string): string | null {
+  const role = text
+    .replace(/^signed\b/i, '')
+    .replace(/[()]/g, ' ')
+    .replace(/:\s*$/, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return role || null
+}
+
+const MAX_SIGNATURE_BLOCKS = 2
+
 function appendText(current: string, text: string): string {
   if (!text) return current
   return current ? `${current}\n${text}` : text
@@ -136,6 +152,7 @@ export function parseRiskAssessment(
     title: names?.title ?? fileName.replace(/\.docx$/i, ''),
     content: null,
     dropped: {
+      reference: null,
       location: null,
       assessedBy: null,
       clientDetails: [],
@@ -178,9 +195,12 @@ export function parseRiskAssessment(
     if (!warnings.some((w) => w.code === code)) warnings.push({ code })
   }
   const notices: string[] = []
+  const notes: string[] = []
+  const signatureBlocks: SignatureBlock[] = []
   const hazards: RiskHazard[] = []
   let processOrActivity = ''
   let defaultPersons = ''
+  let reviewPeriodMonths: number | null = null
 
   for (const block of blocks) {
     if (block === main) {
@@ -204,11 +224,22 @@ export function parseRiskAssessment(
     if (!hazard.personsAtRisk) hazard.personsAtRisk = defaultPersons
   }
 
+  if (signatureBlocks.length > MAX_SIGNATURE_BLOCKS) {
+    warnings.push({ code: 'signature-blocks-unsupported' })
+  }
+  const keptSignatureBlocks = signatureBlocks.slice(0, MAX_SIGNATURE_BLOCKS)
+
   result.content = {
+    // The file name's reference is the template's reference (D18)
     reference: names.reference,
     processOrActivity: processOrActivity || names.title,
     notices,
-    hazards
+    // Every template has a Notes field, empty when there is nothing in it (D13)
+    notes: notes.join('\n'),
+    hazards,
+    reviewPeriodMonths,
+    signatureBlocks:
+      keptSignatureBlocks.length > 0 ? keptSignatureBlocks : [{ role: null }]
   }
   result.warnings = warnings
   return result
@@ -242,7 +273,7 @@ export function parseRiskAssessment(
         hazardCell.gridStart + hazardCell.gridSpan <= hazardColumn.end
 
       if (!isHazardRow) {
-        pendingNotices.push(...readOtherRow(r))
+        pendingNotices.push(...readOtherRow(r, hazards.length === 0))
         return
       }
 
@@ -309,16 +340,34 @@ export function parseRiskAssessment(
   }
 
   // A row that is not a hazard: a notice, a signature line or a small table.
+  // A single line above the first hazard is a note for the Notes field (D17).
   // Returns notices that are plain text (for the between-hazards check).
-  function readOtherRow(r: DocxCell[]): string[] {
+  function readOtherRow(r: DocxCell[], beforeHazards: boolean): string[] {
     const texts = r.map((c) => c.text).filter((t) => t !== '')
     if (isSignatureRow(texts)) {
+      result.dropped.signatureRowCount++
+      for (const c of r) {
+        if (/^signed\b/i.test(c.text)) {
+          signatureBlocks.push({ role: signatureRole(c.text) })
+        }
+      }
+      return []
+    }
+    // Left off the library for now (D22)
+    if (
+      texts.length === 1 &&
+      /^this risk assessment is to be signed/i.test(texts[0])
+    ) {
       result.dropped.signatureRowCount++
       return []
     }
     if (texts.length >= 3) {
       notices.push(texts.join(' | '))
       warnOnce('tabular-content')
+      return []
+    }
+    if (beforeHazards && texts.length === 1) {
+      notes.push(texts[0])
       return []
     }
     notices.push(...texts)
@@ -349,8 +398,18 @@ export function parseRiskAssessment(
       if (next && value) i++
 
       if (label === 'location') result.dropped.location = value || null
+      else if (label === 'reference') result.dropped.reference = value || null
       else if (label === 'process') process = value
-      else if (label === 'date' && value) result.dropped.dates.push(value)
+      else if (label === 'review-period' && value) {
+        // The period is the first line. Anything after it is a note (D17).
+        const [period, ...rest] = value.split('\n')
+        const months = parseReviewPeriod(period)
+        if (months === null) {
+          warnings.push({ code: 'review-period-unparsed', detail: value })
+        }
+        reviewPeriodMonths = months
+        if (rest.length > 0) notes.push(rest.join('\n'))
+      } else if (label === 'date' && value) result.dropped.dates.push(value)
       else if (label === 'assessor') result.dropped.assessedBy = value || null
       else if (label === 'persons') defaultPersons = value
       else if (label === 'client' && value) {

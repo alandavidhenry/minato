@@ -7,7 +7,8 @@ export enum ActivityType {
   NEW_VERSION = 'new_version',
   RENAME = 'rename',
   DELETE = 'delete',
-  MOVE = 'move'
+  MOVE = 'move',
+  IMPORT = 'import'
 }
 
 export interface ActivityLog {

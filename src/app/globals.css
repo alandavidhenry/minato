@@ -48,6 +48,15 @@
   --color-info: var(--info);
   --color-info-foreground: var(--info-foreground);
 
+  --color-risk-acceptable: var(--risk-acceptable);
+  --color-risk-acceptable-foreground: var(--risk-acceptable-foreground);
+  --color-risk-adequate: var(--risk-adequate);
+  --color-risk-adequate-foreground: var(--risk-adequate-foreground);
+  --color-risk-tolerable: var(--risk-tolerable);
+  --color-risk-tolerable-foreground: var(--risk-tolerable-foreground);
+  --color-risk-unacceptable: var(--risk-unacceptable);
+  --color-risk-unacceptable-foreground: var(--risk-unacceptable-foreground);
+
   --color-brand: var(--brand);
   --color-brand-tint: var(--brand-tint);
   --color-brand-border: var(--brand-border);
@@ -120,6 +129,16 @@
     --info: oklch(0.7 0.14 288);
     --info-foreground: oklch(0.95 0.0028 288);
 
+    /* 5×5 risk bands (plan 1.3): acceptable to unacceptable */
+    --risk-acceptable: oklch(0.76 0.15 159);
+    --risk-acceptable-foreground: oklch(0.19 0.001 159);
+    --risk-adequate: oklch(0.87 0.14 110);
+    --risk-adequate-foreground: oklch(0.19 0.001 110);
+    --risk-tolerable: oklch(0.8 0.14 75);
+    --risk-tolerable-foreground: oklch(0.19 0.001 75);
+    --risk-unacceptable: oklch(0.75 0.14 25);
+    --risk-unacceptable-foreground: oklch(0.19 0.001 25);
+
     /*
       The brand fill used by primary buttons is a deep green tint carrying
       normal foreground text, not a bright green plate — bright --brand is for
@@ -180,6 +199,16 @@
     --warning-foreground: oklch(0.1 0 75);
     --info: oklch(0.54 0.14 288);
     --info-foreground: oklch(0.995 0 288);
+
+    /* 5×5 risk bands (plan 1.3): acceptable to unacceptable */
+    --risk-acceptable: oklch(0.55 0.13 159);
+    --risk-acceptable-foreground: oklch(0.995 0 159);
+    --risk-adequate: oklch(0.8 0.14 110);
+    --risk-adequate-foreground: oklch(0.1 0 110);
+    --risk-tolerable: oklch(0.68 0.14 75);
+    --risk-tolerable-foreground: oklch(0.1 0 75);
+    --risk-unacceptable: oklch(0.52 0.14 25);
+    --risk-unacceptable-foreground: oklch(0.995 0 25);
 
     --brand: oklch(0.6 0.14 159);
     --brand-tint: oklch(0.94 0.05 159);
