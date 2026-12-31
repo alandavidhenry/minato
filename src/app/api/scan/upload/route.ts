@@ -2,6 +2,7 @@
 import { BlobServiceClient } from '@azure/storage-blob'
 import { NextRequest, NextResponse } from 'next/server'
 
+import { canAccessPath } from '@/lib/file-access'
 import { getServerSession } from '@/lib/session'
 
 export async function POST(request: NextRequest) {
@@ -9,6 +10,10 @@ export async function POST(request: NextRequest) {
   const session = await getServerSession()
   if (!session) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
+  if (!canAccessPath(session.user, '', 'write')) {
+    return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
   }
 
   try {
@@ -43,6 +48,10 @@ export async function POST(request: NextRequest) {
     // Generate a unique filename with timestamp
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-')
     const fileName = `scanned_${timestamp}_${file.name}`
+
+    if (!canAccessPath(session.user, fileName, 'write')) {
+      return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
+    }
 
     // Upload to Azure Storage
     const blobServiceClient = BlobServiceClient.fromConnectionString(

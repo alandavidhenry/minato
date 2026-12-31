@@ -7,6 +7,7 @@ import { NextRequest, NextResponse } from 'next/server'
 
 import { getAssignmentWithTemplate } from '@/lib/assignments'
 import { getCustomerCompanyById } from '@/lib/customer-companies'
+import { formUploadPrefix } from '@/lib/file-access'
 import { getServerSession } from '@/lib/session'
 import { getUserById } from '@/lib/user-database'
 
@@ -105,7 +106,7 @@ export async function POST(
       process.env.AZURE_STORAGE_CONTAINER_NAME!
     )
     const sanitizedName = sanitizeFilename(file.name)
-    const blobPath = `form-uploads/${assignmentId}/${workerId}/${fieldId}-${Date.now()}-${sanitizedName}`
+    const blobPath = `${formUploadPrefix(assignmentId, workerId)}/${fieldId}-${Date.now()}-${sanitizedName}`
     const blockBlobClient = containerClient.getBlockBlobClient(blobPath)
     await blockBlobClient.uploadData(buffer, {
       blobHTTPHeaders: {

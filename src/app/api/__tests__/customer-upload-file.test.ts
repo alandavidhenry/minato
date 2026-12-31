@@ -185,3 +185,34 @@ describe('POST /api/customer/assignments/[id]/upload-file', () => {
     expect(mockUploadData).toHaveBeenCalledOnce()
   })
 })
+
+describe('individual assignments', () => {
+  function send() {
+    return uploadFile(
+      multipartRequest(
+        'http://localhost/api/customer/assignments/assignment_123/upload-file',
+        { file: new File(['x'], 'photo.png'), fieldId: 'photo' }
+      ),
+      params('assignment_123')
+    )
+  }
+
+  it('returns 404 for a colleague assignment and uploads nothing', async () => {
+    mockGetServerSession.mockResolvedValue(CUSTOMER_SESSION)
+    mockGetWithTemplate.mockResolvedValue({
+      ...ASSIGNMENT_WITH_FILE_FIELD,
+      userId: 'user_999'
+    })
+    expect((await send()).status).toBe(404)
+    expect(mockUploadData).not.toHaveBeenCalled()
+  })
+
+  it('accepts the signed-in user own assignment', async () => {
+    mockGetServerSession.mockResolvedValue(CUSTOMER_SESSION)
+    mockGetWithTemplate.mockResolvedValue({
+      ...ASSIGNMENT_WITH_FILE_FIELD,
+      userId: 'user_123'
+    })
+    expect((await send()).status).toBe(200)
+  })
+})

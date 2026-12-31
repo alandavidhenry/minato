@@ -4,6 +4,7 @@ import {
   createDocumentTemplate,
   getDocumentTemplatesByOwnerCompany
 } from '@/lib/document-templates'
+import { isAllowedTemplateBlobPath } from '@/lib/file-access'
 import { isValidReviewPeriod } from '@/lib/review-dates'
 import { getServerSession } from '@/lib/session'
 import { UserRole } from '@/types/rbac'
@@ -72,6 +73,14 @@ export async function POST(request: NextRequest) {
     ) {
       return NextResponse.json(
         { error: 'reviewPeriodMonths must be a whole number of months, 1-120' },
+        { status: 400 }
+      )
+    }
+
+    const paths = [sourceDocBlobPath, sourceDocOriginalBlobPath]
+    if (!paths.every((p) => isAllowedTemplateBlobPath(p, { companyId }))) {
+      return NextResponse.json(
+        { error: 'Invalid document path' },
         { status: 400 }
       )
     }

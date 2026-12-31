@@ -107,4 +107,21 @@ describe('POST /api/customer/admin/templates/upload-document', () => {
     expect(body.fileName).toBe('policy.docx')
     expect(body.originalBlobPath).toMatch(/^template-uploads\//)
   })
+
+  it('stores uploads under the session company folder', async () => {
+    mockGetServerSession.mockResolvedValue(CUSTOMER_ADMIN_SESSION)
+    mockUploadSourceDocument.mockResolvedValue({})
+    await uploadDocument(
+      multipartRequest({
+        file: new File(['x'], 'policy.pdf', { type: 'application/pdf' })
+      })
+    )
+    expect(mockUploadSourceDocument).toHaveBeenCalledWith(
+      expect.objectContaining({
+        pathPrefix: expect.stringMatching(
+          /^template-uploads\/company-company_123\/[^/]+$/
+        )
+      })
+    )
+  })
 })

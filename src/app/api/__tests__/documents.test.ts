@@ -87,7 +87,7 @@ const AUTH_SESSION = {
     id: 'user-1',
     name: 'Alice',
     email: 'alice@example.com',
-    roles: ['Customer']
+    roles: ['Platform Admin']
   }
 }
 
@@ -113,6 +113,32 @@ function uploadRequest(fields: Record<string, string | File>): NextRequest {
 const TEST_FILE = new File(['hello world'], 'test.pdf', {
   type: 'application/pdf'
 })
+
+const CUSTOMER_ROLE_NAMES = ['Customer Admin', 'Customer User']
+
+function sessionWithRole(role: string) {
+  return { user: { ...AUTH_SESSION.user, roles: [role] } }
+}
+
+const TRAVERSAL = 'acme/../other/x.pdf'
+
+function expectNoStorageCalls() {
+  for (const mock of [
+    ...Object.values(mockFileManager),
+    ...Object.values(mockBlockBlobClient),
+    mockContainerClient.getBlockBlobClient,
+    mockGenerateSasToken,
+    mockGetDocumentVersions
+  ]) {
+    expect(mock).not.toHaveBeenCalled()
+  }
+}
+
+async function expectForbidden(res: Response) {
+  expect(res.status).toBe(403)
+  expect(await res.json()).toEqual({ error: 'Unauthorized.' })
+  expectNoStorageCalls()
+}
 
 // ---------------------------------------------------------------------------
 // Setup
@@ -671,5 +697,192 @@ describe('GET /api/documents/versions', () => {
     const res = await getVersions(req)
     expect(res.status).toBe(500)
     expect((await res.json()).error).toMatch(/failed to fetch/i)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Access control
+// ---------------------------------------------------------------------------
+
+const get = (url: string) => new NextRequest(new URL(url, 'http://localhost'))
+const post = (url: string, body: unknown) => jsonRequest(url, 'POST', body)
+const del = (body: unknown) =>
+  jsonRequest('/api/documents/delete', 'DELETE', body)
+
+describe.each(CUSTOMER_ROLE_NAMES)('file access for %s', (role) => {
+  beforeEach(() => {
+    mockGetServerSession.mockResolvedValue(sessionWithRole(role))
+  })
+
+  it.each([
+    [
+      'download',
+      () => downloadDocument(get('/api/documents/download?name=acme/x.pdf'))
+    ],
+    ['share', () => shareDocument(get('/api/documents/share?name=acme/x.pdf'))],
+    [
+      'versions',
+      () => getVersions(get('/api/documents/versions?baseName=acme/x'))
+    ],
+    [
+      'delete items',
+      () => deleteDocuments(del({ items: [{ name: 'acme/x.pdf' }] }))
+    ],
+    ['delete names', () => deleteDocuments(del({ names: ['acme/x.pdf'] }))],
+    [
+      'delete query',
+      () =>
+        deleteDocuments(
+          new NextRequest(
+            'http://localhost/api/documents/delete?name=acme/x.pdf',
+            { method: 'DELETE' }
+          )
+        )
+    ],
+    [
+      'move',
+      () =>
+        moveDocument(
+          post('/api/documents/move', {
+            sourcePath: 'acme/x.pdf',
+            targetPath: 'other'
+          })
+        )
+    ],
+    [
+      'rename',
+      () =>
+        renameDocument(
+          post('/api/documents/rename', { path: 'acme/x.pdf', newName: 'y' })
+        )
+    ],
+    [
+      'upload',
+      () =>
+        uploadDocument(
+          uploadRequest({ file: TEST_FILE, folderPath: 'clients/acme' })
+        )
+    ]
+  ])('returns 403 for %s', async (_name, call) => {
+    await expectForbidden(await call())
+  })
+})
+
+describe('unsafe paths from a staff user', () => {
+  beforeEach(() => {
+    mockGetServerSession.mockResolvedValue(AUTH_SESSION)
+  })
+
+  it.each([
+    [
+      'download',
+      () => downloadDocument(get(`/api/documents/download?name=${TRAVERSAL}`))
+    ],
+    [
+      'share',
+      () => shareDocument(get(`/api/documents/share?name=${TRAVERSAL}`))
+    ],
+    [
+      'versions',
+      () => getVersions(get(`/api/documents/versions?baseName=${TRAVERSAL}`))
+    ],
+    [
+      'delete item name',
+      () => deleteDocuments(del({ items: [{ name: TRAVERSAL }] }))
+    ],
+    [
+      'delete item path in a mixed request',
+      () =>
+        deleteDocuments(
+          del({
+            items: [
+              { name: 'ok.pdf' },
+              { name: 'x', path: TRAVERSAL, isFolder: true }
+            ]
+          })
+        )
+    ],
+    [
+      'delete names in a mixed request',
+      () => deleteDocuments(del({ names: ['ok.pdf', TRAVERSAL] }))
+    ],
+    [
+      'delete query',
+      () =>
+        deleteDocuments(
+          new NextRequest(
+            `http://localhost/api/documents/delete?name=${encodeURIComponent(TRAVERSAL)}`,
+            { method: 'DELETE' }
+          )
+        )
+    ],
+    [
+      'move source',
+      () =>
+        moveDocument(
+          post('/api/documents/move', {
+            sourcePath: TRAVERSAL,
+            targetPath: 'other'
+          })
+        )
+    ],
+    [
+      'move target',
+      () =>
+        moveDocument(
+          post('/api/documents/move', {
+            sourcePath: 'a.pdf',
+            targetPath: 'acme/../other'
+          })
+        )
+    ],
+    [
+      'rename path',
+      () =>
+        renameDocument(
+          post('/api/documents/rename', { path: TRAVERSAL, newName: 'y' })
+        )
+    ],
+    [
+      'rename newName with a slash',
+      () =>
+        renameDocument(
+          post('/api/documents/rename', {
+            path: 'a.pdf',
+            newName: 'other/y'
+          })
+        )
+    ],
+    [
+      'rename newName of ..',
+      () =>
+        renameDocument(
+          post('/api/documents/rename', { path: 'a', newName: '..' })
+        )
+    ],
+    [
+      'upload folderPath',
+      () =>
+        uploadDocument(
+          uploadRequest({ file: TEST_FILE, folderPath: 'acme/../other' })
+        )
+    ],
+    [
+      'upload file name',
+      () => uploadDocument(uploadRequest({ file: new File(['x'], TRAVERSAL) }))
+    ],
+    [
+      'upload originalFileName',
+      () =>
+        uploadDocument(
+          uploadRequest({
+            file: TEST_FILE,
+            isNewVersion: 'true',
+            originalFileName: TRAVERSAL
+          })
+        )
+    ]
+  ])('returns 403 for %s', async (_name, call) => {
+    await expectForbidden(await call())
   })
 })

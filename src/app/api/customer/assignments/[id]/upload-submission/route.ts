@@ -9,6 +9,7 @@ import { NextRequest, NextResponse } from 'next/server'
 
 import { getAssignmentWithTemplate } from '@/lib/assignments'
 import { uploadSourceDocument } from '@/lib/document-upload'
+import { submissionUploadPrefix } from '@/lib/file-access'
 import { getServerSession } from '@/lib/session'
 import { generateVersionId } from '@/lib/version-manager'
 import { CUSTOMER_ROLES } from '@/types/rbac'
@@ -40,7 +41,12 @@ export async function POST(
     const { id: assignmentId } = await params
     const assignment = await getAssignmentWithTemplate(assignmentId)
 
-    if (!assignment || assignment.customerCompanyId !== customerCompanyId) {
+    // An individual assignment must also belong to the signed-in user
+    if (
+      !assignment ||
+      assignment.customerCompanyId !== customerCompanyId ||
+      (assignment.userId && assignment.userId !== userId)
+    ) {
       return NextResponse.json(
         { error: 'Assignment not found.' },
         { status: 404 }
@@ -80,7 +86,7 @@ export async function POST(
       buffer,
       fileName: file.name,
       mimeType: file.type || 'application/octet-stream',
-      pathPrefix: `assignment-submissions/${assignmentId}/${userId}-${generateVersionId()}`
+      pathPrefix: `${submissionUploadPrefix(assignmentId, userId)}${generateVersionId()}`
     })
 
     return NextResponse.json(result)

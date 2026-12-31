@@ -1,6 +1,7 @@
 // src/app/api/documents/rename/route.ts
 import { NextRequest, NextResponse } from 'next/server'
 
+import { canAccessPath, normaliseBlobPath } from '@/lib/file-access'
 import { getFileManager } from '@/lib/file-system'
 import { getServerSession } from '@/lib/session'
 
@@ -21,6 +22,16 @@ export async function POST(request: NextRequest) {
         { error: 'Path and new name are required' },
         { status: 400 }
       )
+    }
+
+    // newName must be one path segment
+    const isSingleSegment =
+      typeof newName === 'string' &&
+      !newName.includes('/') &&
+      Boolean(normaliseBlobPath(newName))
+
+    if (!canAccessPath(session.user, path, 'write') || !isSingleSegment) {
+      return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
     }
 
     // Get the file manager instance

@@ -9,6 +9,7 @@ import {
 } from '@/lib/completion-records'
 import { getCustomerCompanyById } from '@/lib/customer-companies'
 import { getDocumentTemplateById } from '@/lib/document-templates'
+import { getForeignFileFields, isOwnSubmission } from '@/lib/file-access'
 import { isFieldVisible } from '@/lib/form-schema-utils'
 import {
   getMissingRequiredFields,
@@ -87,7 +88,12 @@ export async function POST(
 
     const assignment = await getAssignmentWithTemplate(assignmentId)
 
-    if (!assignment || assignment.customerCompanyId !== customerCompanyId) {
+    // An individual assignment must also belong to the signed-in user
+    if (
+      !assignment ||
+      assignment.customerCompanyId !== customerCompanyId ||
+      (assignment.userId && assignment.userId !== userId)
+    ) {
       return NextResponse.json(
         { error: 'Assignment not found.' },
         { status: 404 }
@@ -205,6 +211,34 @@ export async function POST(
         { error: `Required fields missing: ${missingFields.join(', ')}` },
         { status: 400 }
       )
+    }
+
+    const foreignFiles = getForeignFileFields(
+      schema,
+      formData,
+      assignmentId,
+      userId
+    )
+    if (foreignFiles.length > 0) {
+      return NextResponse.json(
+        { error: `Invalid file for: ${foreignFiles.join(', ')}` },
+        { status: 400 }
+      )
+    }
+
+    // The returned copy must be one this signer uploaded for this assignment
+    if (isFillAndReturn) {
+      const { blobPath, originalBlobPath } = submission
+      const paths =
+        originalBlobPath === undefined || originalBlobPath === null
+          ? [blobPath]
+          : [blobPath, originalBlobPath]
+      if (!paths.every((p) => isOwnSubmission(p, assignmentId, userId))) {
+        return NextResponse.json(
+          { error: 'Invalid document path' },
+          { status: 400 }
+        )
+      }
     }
 
     // Only persist values for visible, non-section fields (hidden fields

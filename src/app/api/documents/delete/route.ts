@@ -1,6 +1,7 @@
 // src/app/api/documents/delete/route.ts
 import { NextRequest, NextResponse } from 'next/server'
 
+import { canAccessPath } from '@/lib/file-access'
 import { getFileManager } from '@/lib/file-system'
 import { getServerSession } from '@/lib/session'
 
@@ -37,6 +38,22 @@ export async function DELETE(request: NextRequest) {
     const requestBody = (await request
       .json()
       .catch(() => ({}) as DeleteRequestBody)) as DeleteRequestBody
+
+    // Check every path up front so a mixed request deletes nothing
+    const paths: unknown[] = []
+    if (Array.isArray(requestBody.items)) {
+      for (const item of requestBody.items) {
+        paths.push(item?.name)
+        if (item?.path != null) paths.push(item.path)
+      }
+    }
+    if (Array.isArray(requestBody.names)) paths.push(...requestBody.names)
+    const queryName = request.nextUrl.searchParams.get('name')
+    if (queryName) paths.push(queryName)
+
+    if (!paths.every((path) => canAccessPath(session.user, path, 'write'))) {
+      return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
+    }
 
     // Handle items deletion (files or folders)
     if (requestBody.items && Array.isArray(requestBody.items)) {

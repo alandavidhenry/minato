@@ -6,6 +6,7 @@ import {
   publishNewTemplateVersion
 } from '@/lib/document-templates'
 import { sendAssignmentNotification } from '@/lib/email'
+import { isAllowedTemplateBlobPath } from '@/lib/file-access'
 import { getServerSession } from '@/lib/session'
 import {
   getUserById,
@@ -56,6 +57,24 @@ export async function POST(
     if (!changeReason) {
       return NextResponse.json(
         { error: 'A reason for the change is required' },
+        { status: 400 }
+      )
+    }
+
+    const pathFields = [
+      'sourceDocBlobPath',
+      'sourceDocOriginalBlobPath',
+      'blobPath'
+    ] as const
+    const pathsAllowed = pathFields.every((field) =>
+      isAllowedTemplateBlobPath(updates[field], {
+        companyId,
+        current: existing[field]
+      })
+    )
+    if (!pathsAllowed) {
+      return NextResponse.json(
+        { error: 'Invalid document path' },
         { status: 400 }
       )
     }
