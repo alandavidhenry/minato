@@ -138,3 +138,36 @@ describe('RiskAssessmentView', () => {
     )
   })
 })
+
+describe('RiskAssessmentView when signing', () => {
+  const completed: RiskAssessmentContent = {
+    ...LIBRARY,
+    assessment: {
+      assessedById: 'u1',
+      assessedByName: 'Sam Lee',
+      assessedAt: '2026-12-27T09:30:00.000Z'
+    }
+  }
+
+  it('shows a given review date in place of the worked out one', () => {
+    const html = renderToStaticMarkup(
+      <RiskAssessmentView
+        content={completed}
+        reviewDueAt='2029-05-06T00:00:00.000Z'
+      />
+    )
+
+    expect(html).toContain('06/05/2029')
+    expect(html).not.toContain('27/12/2028')
+  })
+
+  it('can show every hazard as a card, without the wide table', () => {
+    const html = renderToStaticMarkup(
+      <RiskAssessmentView content={completed} layout='cards' />
+    )
+
+    expect(html).toContain('Moving vehicles')
+    expect(html).not.toContain('<table')
+    expect(html).not.toContain('md:hidden')
+  })
+})

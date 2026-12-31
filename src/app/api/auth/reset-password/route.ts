@@ -30,7 +30,7 @@ export async function POST(request: Request) {
     }
 
     const user = await getUserByEmail(email)
-    if (!user) {
+    if (!user || user.deactivatedAt) {
       return NextResponse.json(
         { error: 'Invalid or expired reset link' },
         { status: 400 }

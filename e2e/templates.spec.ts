@@ -6,7 +6,7 @@ test.use({ storageState: ADMIN_STATE })
 
 // Tenant-library templates need a reviewer who is not the requester to approve
 // the creation and every new version. The admin requests; the seeded reviewer
-// (a second Tenant Admin with canReviewTemplates) approves.
+// (a second Owner admin with canReviewTemplates) approves.
 const REVIEWER_NAME = 'E2E Reviewer'
 
 async function findTemplateRow(page: Page, title: string) {

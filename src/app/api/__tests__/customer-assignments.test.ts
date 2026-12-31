@@ -132,7 +132,7 @@ const NO_COMPANY_SESSION = {
 const ADMIN_SESSION = {
   user: {
     id: 'admin_123',
-    roles: ['Tenant Admin'],
+    roles: ['Platform Admin'],
     customerCompanyId: null,
     jobRole: null
   }
@@ -1036,6 +1036,16 @@ describe('GET /api/customer/assignments/[id]/download', () => {
     expect(res.status).toBe(403)
   })
 
+  it("returns 404 for a colleague's individual assignment", async () => {
+    mockGetServerSession.mockResolvedValue(CUSTOMER_SESSION)
+    mockGetById.mockResolvedValue({ ...BASE_ASSIGNMENT, userId: 'colleague' })
+    const req = new NextRequest(
+      'http://localhost/api/customer/assignments/assignment_123/download'
+    )
+    const res = await downloadAssignment(req, params('assignment_123'))
+    expect(res.status).toBe(404)
+  })
+
   it('returns 404 when assignment not found', async () => {
     mockGetServerSession.mockResolvedValue(CUSTOMER_SESSION)
     mockGetById.mockResolvedValue(null)
@@ -1113,6 +1123,19 @@ describe('GET /api/customer/assignments/[id]/document', () => {
     )
     const res = await documentAssignment(req, params('assignment_123'))
     expect(res.status).toBe(403)
+  })
+
+  it("returns 404 for a colleague's individual assignment", async () => {
+    mockGetServerSession.mockResolvedValue(CUSTOMER_SESSION)
+    mockGetWithTemplate.mockResolvedValue({
+      ...UPLOAD_ASSIGNMENT,
+      userId: 'colleague'
+    })
+    const req = new NextRequest(
+      'http://localhost/api/customer/assignments/assignment_123/document'
+    )
+    const res = await documentAssignment(req, params('assignment_123'))
+    expect(res.status).toBe(404)
   })
 
   it('returns 404 when assignment not found', async () => {

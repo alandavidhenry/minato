@@ -16,8 +16,13 @@ export default async function Home() {
   if (roles.includes(UserRole.CUSTOMER_ADMIN)) {
     redirect('/customer/admin/completions')
   }
-  if (roles.includes(UserRole.CUSTOMER_USER)) redirect('/customer/documents')
-  if (roles.includes(UserRole.TENANT_STAFF)) redirect('/documents')
+  // A customer user with no company cannot reach any page, so send them to
+  // /unauthorized rather than back to a page that would redirect here again.
+  if (roles.includes(UserRole.CUSTOMER_USER)) {
+    redirect(
+      session.user.customerCompanyId ? '/customer/documents' : '/unauthorized'
+    )
+  }
 
   redirect('/auth/signin')
 }

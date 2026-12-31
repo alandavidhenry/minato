@@ -210,6 +210,14 @@ describe('isRiskAssessmentContent', () => {
 })
 
 describe('getCompletionIssues', () => {
+  it('refuses a review date that is not in the future', () => {
+    const now = new Date('2027-03-10T09:00:00Z')
+    const on = (customReviewDate: string) =>
+      getCompletionIssues({ ...COMPANY_DRAFT, customReviewDate }, now)
+    expect(on('2027-03-10')).toEqual([{ code: 'review-date-past' }])
+    expect(on('2027-03-11')).toEqual([])
+  })
+
   it('returns no issues for a fully rated draft with location and review period', () => {
     expect(getCompletionIssues(COMPANY_DRAFT)).toEqual([])
   })

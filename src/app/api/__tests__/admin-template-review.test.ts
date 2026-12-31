@@ -15,7 +15,7 @@ vi.mock('@/lib/template-reviews', () => ({
   markTemplateReviewed: mockMarkReviewed
 }))
 
-const ADMIN_SESSION = { user: { id: 'admin_1', roles: ['Tenant Admin'] } }
+const ADMIN_SESSION = { user: { id: 'admin_1', roles: ['Platform Admin'] } }
 
 function postRequest(body?: unknown): NextRequest {
   return new NextRequest('http://localhost/api/admin/templates/t1/review', {

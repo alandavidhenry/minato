@@ -36,7 +36,10 @@ export async function renewExpiringCompletions(
   const leadByCompany = new Map<string, number>()
 
   const expiring = await prisma.completionRecord.findMany({
-    where: { validUntil: { not: null, lte: horizon } },
+    where: {
+      validUntil: { not: null, lte: horizon },
+      assignment: { customerCompany: { status: { not: 'suspended' } } }
+    },
     include: {
       assignment: {
         select: {
@@ -75,9 +78,18 @@ export async function renewExpiringCompletions(
 
     const user = await prisma.user.findUnique({
       where: { id: record.signedById },
-      select: { id: true, customerCompanyId: true, jobRole: true }
+      select: {
+        id: true,
+        customerCompanyId: true,
+        jobRole: true,
+        deactivatedAt: true
+      }
     })
-    if (!user || user.customerCompanyId !== assignment.customerCompanyId) {
+    if (
+      !user ||
+      user.deactivatedAt ||
+      user.customerCompanyId !== assignment.customerCompanyId
+    ) {
       continue
     }
 

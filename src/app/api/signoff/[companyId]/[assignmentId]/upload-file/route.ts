@@ -33,7 +33,7 @@ export async function POST(
     const { companyId, assignmentId } = await params
 
     const company = await getCustomerCompanyById(companyId)
-    if (!company) {
+    if (!company || company.status === 'suspended') {
       return NextResponse.json({ error: 'Company not found' }, { status: 404 })
     }
 
@@ -59,7 +59,8 @@ export async function POST(
     if (
       !worker ||
       worker.customerCompanyId !== companyId ||
-      worker.email !== null
+      worker.email !== null ||
+      worker.deactivatedAt
     ) {
       return NextResponse.json(
         { error: 'Worker not found or not eligible for kiosk sign-off' },

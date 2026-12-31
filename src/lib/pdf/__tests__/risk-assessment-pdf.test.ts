@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { extractTextFromPdfBuffer } from '@/lib/document-text-extraction'
 import type { RiskAssessmentContent } from '@/types/risk-assessment'
 
 import { generateRiskAssessmentPDF } from '../risk-assessment-pdf'
@@ -59,4 +60,16 @@ describe('generateRiskAssessmentPDF', () => {
     expect(buffer.subarray(0, 4).toString()).toBe('%PDF')
     expect(buffer.length).toBeGreaterThan(1000)
   })
+
+  it('shows the given review date as the next review date', async () => {
+    const text = await extractTextFromPdfBuffer(
+      await generateRiskAssessmentPDF({
+        content: COMPLETED,
+        reviewDueAt: '2029-05-06T00:00:00.000Z'
+      })
+    )
+
+    expect(text).toContain('06/05/2029')
+    expect(text).not.toContain('27/12/2027')
+  }, 15000)
 })

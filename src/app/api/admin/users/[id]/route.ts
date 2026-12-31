@@ -1,31 +1,25 @@
 // src/app/api/admin/users/[id]/route.ts
 import { NextRequest, NextResponse } from 'next/server'
 
+import { requireOwner } from '@/lib/access'
 import { enrollUserInMatchingAssignments } from '@/lib/assignments'
-import { getServerSession } from '@/lib/session'
-import { getUserById, updateUser, deleteUser } from '@/lib/user-database'
-import { ADMIN_ROLES } from '@/types/rbac'
+import { getKioskReports } from '@/lib/company-users'
+import {
+  deleteUser,
+  getUserById,
+  setUserActive,
+  updateUser
+} from '@/lib/user-database'
+import { isUserRole, UserRole } from '@/types/rbac'
 
 // Middleware to check admin permissions
-async function checkAdminPermission() {
-  const session = await getServerSession()
-  const roles = session?.user?.roles ?? []
-  return roles.some((r) => ADMIN_ROLES.includes(r))
-}
-
 // GET: Get a specific user
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const isAdmin = await checkAdminPermission()
-
-  if (!isAdmin) {
-    return NextResponse.json(
-      { error: 'Unauthorized. Admin access required.' },
-      { status: 403 }
-    )
-  }
+  const access = await requireOwner()
+  if (access.response) return access.response
 
   try {
     const { id: userId } = await params
@@ -41,7 +35,7 @@ export async function GET(
       displayName: user.displayName,
       mail: user.email,
       userPrincipalName: user.email,
-      accountEnabled: true,
+      accountEnabled: !user.deactivatedAt,
       createdDateTime: user.createdAt,
       role: user.role,
       jobRole: user.jobRole,
@@ -63,14 +57,8 @@ export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const isAdmin = await checkAdminPermission()
-
-  if (!isAdmin) {
-    return NextResponse.json(
-      { error: 'Unauthorized. Admin access required.' },
-      { status: 403 }
-    )
-  }
+  const access = await requireOwner()
+  if (access.response) return access.response
 
   try {
     const { id: userId } = await params
@@ -86,7 +74,25 @@ export async function PATCH(
       dateOfBirth: string | null
     }> = {}
     if (updates.displayName) userUpdates.displayName = updates.displayName
-    if (updates.role) userUpdates.role = updates.role
+    if (updates.role) {
+      if (!isUserRole(updates.role)) {
+        return NextResponse.json({ error: 'Invalid role' }, { status: 400 })
+      }
+      if (
+        updates.role === UserRole.PLATFORM_ADMIN &&
+        updates.customerCompanyId
+      ) {
+        return NextResponse.json(
+          { error: 'Owner admins cannot belong to a company' },
+          { status: 400 }
+        )
+      }
+      userUpdates.role = updates.role
+      // Owner admins belong to no company
+      if (updates.role === UserRole.PLATFORM_ADMIN) {
+        userUpdates.customerCompanyId = null
+      }
+    }
     if ('jobRole' in updates) userUpdates.jobRole = updates.jobRole ?? null
     if (updates.customerCompanyId !== undefined)
       userUpdates.customerCompanyId = updates.customerCompanyId
@@ -97,7 +103,28 @@ export async function PATCH(
     if ('dateOfBirth' in updates)
       userUpdates.dateOfBirth = updates.dateOfBirth ?? null
 
-    const success = await updateUser(userId, userUpdates)
+    if (updates.accountEnabled === false) {
+      if (userId === access.user.id) {
+        return NextResponse.json(
+          { error: 'You cannot disable your own account' },
+          { status: 400 }
+        )
+      }
+      const reports = await getKioskReports(userId)
+      if (reports.length > 0) {
+        return NextResponse.json(
+          {
+            error: `Choose another line manager first for: ${reports.join(', ')}`
+          },
+          { status: 409 }
+        )
+      }
+    }
+
+    const success =
+      (await updateUser(userId, userUpdates)) &&
+      (typeof updates.accountEnabled !== 'boolean' ||
+        (await setUserActive(userId, updates.accountEnabled)))
 
     if (!success) {
       return NextResponse.json({ error: 'User not found' }, { status: 404 })
@@ -129,14 +156,8 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const isAdmin = await checkAdminPermission()
-
-  if (!isAdmin) {
-    return NextResponse.json(
-      { error: 'Unauthorized. Admin access required.' },
-      { status: 403 }
-    )
-  }
+  const access = await requireOwner()
+  if (access.response) return access.response
 
   try {
     const { id: userId } = await params

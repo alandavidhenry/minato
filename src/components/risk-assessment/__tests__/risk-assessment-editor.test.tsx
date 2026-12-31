@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest'
 
 import type { RiskAssessmentContent } from '@/types/risk-assessment'
 
+import { describeIssue } from '../completion-issues'
 import { RiskAssessmentEditor } from '../risk-assessment-editor'
+import { useRiskAssessmentDraft } from '../use-risk-assessment-draft'
 
 const CONTENT: RiskAssessmentContent = {
   reference: 'RA762',
@@ -26,14 +28,27 @@ const CONTENT: RiskAssessmentContent = {
   ]
 }
 
-function render() {
-  return renderToStaticMarkup(
+function Harness() {
+  const draft = useRiskAssessmentDraft({
+    id: 'copy_1',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    latest: { title: 'Work Experience', content: CONTENT, questions: null }
+  })
+  return (
     <RiskAssessmentEditor
-      templateId='copy_1'
-      initialTitle='Work Experience'
-      initialContent={CONTENT}
+      title={draft.title}
+      content={draft.content}
+      onTitleChange={draft.setTitle}
+      onContentChange={draft.setContent}
+      isDirty={draft.isDirty}
+      saving={draft.saving}
+      onSave={draft.save}
     />
   )
+}
+
+function render() {
+  return renderToStaticMarkup(<Harness />)
 }
 
 describe('RiskAssessmentEditor', () => {
@@ -75,5 +90,21 @@ describe('RiskAssessmentEditor', () => {
 
     expect(html).toContain('All changes saved')
     expect(html).toMatch(/<button[^>]*disabled[^>]*>[\s\S]*?Save/)
+  })
+})
+
+describe('describeIssue', () => {
+  it('links each problem to its field by hazard number', () => {
+    expect(
+      describeIssue(
+        { code: 'unrated-hazard', hazardId: 'h1', rating: 'residual' },
+        CONTENT
+      )
+    ).toEqual({
+      label: 'Hazard 1: add the residual rating',
+      targetId: 'hazard-h1-residualRating-likelihood'
+    })
+    const { targetId } = describeIssue({ code: 'missing-location' }, CONTENT)
+    expect(render()).toContain(`id="${targetId}"`)
   })
 })

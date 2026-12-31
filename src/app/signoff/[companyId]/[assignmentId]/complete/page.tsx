@@ -1,11 +1,13 @@
 'use client'
 
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 
 import { FormFieldRenderer } from '@/components/form-field-renderer'
+import { RiskAssessmentView } from '@/components/risk-assessment/risk-assessment-view'
 import { SignaturePad } from '@/components/signature-pad'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
@@ -19,6 +21,7 @@ import type {
   FormSchema,
   UploadedFileValue
 } from '@/types/form-schema'
+import type { RiskAssessmentContent } from '@/types/risk-assessment'
 
 interface AssignmentTemplate {
   id: string
@@ -27,6 +30,8 @@ interface AssignmentTemplate {
   formSchema: FormSchema | null
   questions: ComprehensionQuestionForClient[] | null
   reviewDueAt: string | null
+  sourceType?: string
+  riskAssessment?: RiskAssessmentContent | null
 }
 
 interface KioskAssignment {
@@ -70,6 +75,31 @@ export default function KioskCompletePage() {
   const [declarationError, setDeclarationError] = useState(false)
   const [signatureDataUrl, setSignatureDataUrl] = useState<string | null>(null)
   const [signatureError, setSignatureError] = useState(false)
+  const [templateVersion, setTemplateVersion] = useState<number>()
+  const [hasRead, setHasRead] = useState(false)
+  const [updatedMessage, setUpdatedMessage] = useState<string | null>(null)
+  // Remounts the signature pad after the document changes
+  const [readCount, setReadCount] = useState(0)
+
+  // Content and version come from one read, so they always match
+  const loadDocument = useCallback(async () => {
+    const res = await fetch(
+      `/api/signoff/${companyId}/${assignmentId}?workerId=${encodeURIComponent(workerId)}`
+    )
+    if (!res.ok) throw new Error('Document not found')
+    const data = await res.json()
+    setAssignment(data.assignment)
+    setTemplateVersion(data.templateVersion)
+  }, [companyId, assignmentId, workerId])
+
+  const leaveWithError = useCallback(() => {
+    toast({
+      title: 'Error',
+      description: 'Could not load this document.',
+      variant: 'destructive'
+    })
+    router.push(`/signoff/${companyId}`)
+  }, [companyId, router])
 
   useEffect(() => {
     if (!workerId) {
@@ -79,7 +109,7 @@ export default function KioskCompletePage() {
 
     fetch(`/api/signoff/${companyId}`)
       .then((r) => r.json())
-      .then((data) => {
+      .then(async (data) => {
         const worker = (data.workers ?? []).find(
           (w: KioskWorker) => w.id === workerId
         )
@@ -96,18 +126,22 @@ export default function KioskCompletePage() {
           router.push(`/signoff/${companyId}`)
           return
         }
-        setAssignment(found)
+        await loadDocument()
       })
-      .catch(() => {
-        toast({
-          title: 'Error',
-          description: 'Could not load this document.',
-          variant: 'destructive'
-        })
-        router.push(`/signoff/${companyId}`)
-      })
+      .catch(leaveWithError)
       .finally(() => setIsLoading(false))
-  }, [companyId, assignmentId, workerId, router])
+  }, [companyId, assignmentId, workerId, router, loadDocument, leaveWithError])
+
+  async function reloadUpdatedDocument(message: string) {
+    setHasRead(false)
+    setAnswerValues({})
+    setFailedQuestionIds([])
+    setSignatureDataUrl(null)
+    setReadCount((count) => count + 1)
+    setUpdatedMessage(message)
+    await loadDocument().catch(leaveWithError)
+    window.scrollTo({ top: 0 })
+  }
 
   function setValue(fieldId: string, value: unknown) {
     setFormValues((prev) => ({ ...prev, [fieldId]: value }))
@@ -190,6 +224,7 @@ export default function KioskCompletePage() {
           answers,
           declarationName: declarationName.trim(),
           signatureDataUrl,
+          templateVersion,
           ...(verificationType && {
             verificationValue: verificationValue.trim()
           })
@@ -198,6 +233,10 @@ export default function KioskCompletePage() {
 
       if (!res.ok) {
         const errorBody = await res.json()
+        if (errorBody.versionError) {
+          await reloadUpdatedDocument(errorBody.error)
+          return
+        }
         if (errorBody.failedQuestionIds) {
           setFailedQuestionIds(errorBody.failedQuestionIds)
           toast({
@@ -277,6 +316,10 @@ export default function KioskCompletePage() {
   const fields: FormField[] = assignment.template.formSchema ?? []
   const comprehensionQuestions: ComprehensionQuestionForClient[] =
     assignment.template.questions ?? []
+  const isRiskAssessment = assignment.template.sourceType === 'risk-assessment'
+  const riskAssessment = assignment.template.riskAssessment
+  // A risk assessment must be read before the questions and signature
+  const canSign = !isRiskAssessment || (!!riskAssessment && hasRead)
 
   return (
     <div className='max-w-2xl mx-auto space-y-6 p-6 pt-12'>
@@ -299,6 +342,15 @@ export default function KioskCompletePage() {
           </p>
         )}
       </div>
+
+      {updatedMessage && (
+        <p
+          role='alert'
+          className='rounded-md border border-destructive p-3 text-sm text-destructive'
+        >
+          {updatedMessage}
+        </p>
+      )}
 
       <form onSubmit={handleSubmit} className='space-y-6'>
         {verificationType && (
@@ -347,7 +399,21 @@ export default function KioskCompletePage() {
             <Separator />
           </>
         )}
-        {fields.length === 0 ? (
+        {isRiskAssessment &&
+          (riskAssessment ? (
+            <RiskAssessmentView
+              content={riskAssessment}
+              reviewDueAt={assignment.template.reviewDueAt}
+              layout='cards'
+            />
+          ) : (
+            <p className='text-muted-foreground'>
+              This risk assessment is not ready to sign.
+            </p>
+          ))}
+
+        {isRiskAssessment && fields.length === 0 ? null : fields.length ===
+          0 ? (
           <p className='text-muted-foreground'>
             This document has no form fields. Click below to confirm you have
             read and understood this document.
@@ -369,7 +435,22 @@ export default function KioskCompletePage() {
           </div>
         )}
 
-        {comprehensionQuestions.length > 0 && (
+        {isRiskAssessment && riskAssessment && (
+          <Label className='flex min-h-12 cursor-pointer items-center gap-3 rounded-md border p-3'>
+            <Checkbox
+              className='h-6 w-6'
+              checked={hasRead}
+              onCheckedChange={(checked) => {
+                setHasRead(checked === true)
+                if (checked !== true) setSignatureDataUrl(null)
+              }}
+              disabled={isSubmitting}
+            />
+            I have read this risk assessment
+          </Label>
+        )}
+
+        {canSign && comprehensionQuestions.length > 0 && (
           <>
             <Separator />
             <div className='space-y-4'>
@@ -421,60 +502,67 @@ export default function KioskCompletePage() {
           </>
         )}
 
-        <Separator />
-        <div className='space-y-3'>
-          <div>
-            <h2 className='text-lg font-semibold'>Declaration</h2>
-            <p className='text-sm text-muted-foreground'>
-              By entering your full name below, you confirm that you have read
-              and understood this document and agree to comply with its
-              requirements.
-            </p>
-          </div>
-          <div className='grid gap-2'>
-            <Label
-              htmlFor='declaration-name'
-              className={declarationError ? 'text-destructive' : undefined}
-            >
-              Full name
-              <span className='ml-1 text-destructive'>*</span>
-            </Label>
-            <Input
-              id='declaration-name'
-              value={declarationName}
-              onChange={(e) => {
-                setDeclarationName(e.target.value)
-                setDeclarationError(false)
-              }}
-              disabled={isSubmitting}
-              placeholder='Type your full name to sign'
-            />
-            {declarationError && (
-              <p className='text-xs text-destructive'>
-                Please enter your full name to confirm this declaration.
-              </p>
-            )}
-          </div>
-          <div className='grid gap-2'>
-            <Label className={signatureError ? 'text-destructive' : undefined}>
-              Signature
-              <span className='ml-1 text-destructive'>*</span>
-            </Label>
-            <SignaturePad
-              onChange={(dataUrl) => {
-                setSignatureDataUrl(dataUrl)
-                if (dataUrl) setSignatureError(false)
-              }}
-              disabled={isSubmitting}
-              error={signatureError}
-            />
-            {signatureError && (
-              <p className='text-xs text-destructive'>
-                Please sign in the box before submitting.
-              </p>
-            )}
-          </div>
-        </div>
+        {canSign && (
+          <>
+            <Separator />
+            <div className='space-y-3'>
+              <div>
+                <h2 className='text-lg font-semibold'>Declaration</h2>
+                <p className='text-sm text-muted-foreground'>
+                  By entering your full name below, you confirm that you have
+                  read and understood this document and agree to comply with its
+                  requirements.
+                </p>
+              </div>
+              <div className='grid gap-2'>
+                <Label
+                  htmlFor='declaration-name'
+                  className={declarationError ? 'text-destructive' : undefined}
+                >
+                  Full name
+                  <span className='ml-1 text-destructive'>*</span>
+                </Label>
+                <Input
+                  id='declaration-name'
+                  value={declarationName}
+                  onChange={(e) => {
+                    setDeclarationName(e.target.value)
+                    setDeclarationError(false)
+                  }}
+                  disabled={isSubmitting}
+                  placeholder='Type your full name to sign'
+                />
+                {declarationError && (
+                  <p className='text-xs text-destructive'>
+                    Please enter your full name to confirm this declaration.
+                  </p>
+                )}
+              </div>
+              <div className='grid gap-2'>
+                <Label
+                  className={signatureError ? 'text-destructive' : undefined}
+                >
+                  Signature
+                  <span className='ml-1 text-destructive'>*</span>
+                </Label>
+                <SignaturePad
+                  key={readCount}
+                  onChange={(dataUrl) => {
+                    setSignatureDataUrl(dataUrl)
+                    if (dataUrl) setSignatureError(false)
+                  }}
+                  disabled={isSubmitting}
+                  error={signatureError}
+                />
+                {signatureError && (
+                  <p className='text-xs text-destructive'>
+                    Please sign in the box before submitting.
+                  </p>
+                )}
+              </div>
+            </div>
+          </>
+        )}
 
         <div className='flex gap-3'>
           <Button
@@ -485,7 +573,7 @@ export default function KioskCompletePage() {
           >
             Back
           </Button>
-          <Button type='submit' disabled={isSubmitting}>
+          <Button type='submit' disabled={isSubmitting || !canSign}>
             {isSubmitting ? 'Submitting...' : 'Sign off document'}
           </Button>
         </div>

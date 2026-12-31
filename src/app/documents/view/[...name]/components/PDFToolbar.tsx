@@ -13,6 +13,7 @@ interface PDFToolbarProps {
   readonly totalVersions: number
   readonly onVersionChange: (versionFileName: string) => void
   readonly onNewVersion: () => void
+  readonly canWrite?: boolean
 }
 
 export function PDFToolbar({
@@ -21,7 +22,8 @@ export function PDFToolbar({
   currentVersion,
   totalVersions,
   onVersionChange,
-  onNewVersion
+  onNewVersion,
+  canWrite
 }: PDFToolbarProps) {
   const router = useRouter()
 
@@ -49,6 +51,7 @@ export function PDFToolbar({
         totalVersions={totalVersions}
         onVersionChange={onVersionChange}
         onUploadNewVersion={onNewVersion}
+        canWrite={canWrite}
       />
     </div>
   )

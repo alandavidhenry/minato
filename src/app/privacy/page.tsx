@@ -25,6 +25,12 @@ const STORAGE_ITEMS = [
     type: 'Local storage (preference)',
     purpose: 'Remembers how you set the navigation sidebar to behave.',
     duration: 'Until you clear your browser data'
+  },
+  {
+    name: 'minato_workspace',
+    type: 'Cookie (essential, Minato staff only)',
+    purpose: 'Remembers which company is open for support.',
+    duration: 'Up to 8 hours'
   }
 ]
 
@@ -33,15 +39,22 @@ export default function PrivacyPolicy() {
     <div className='max-w-3xl mx-auto space-y-8 py-8'>
       <PageHeader
         title='Privacy Policy'
-        description='Last updated: September 2026'
+        description='Last updated: December 2026'
       />
 
       <section className='space-y-3'>
         <h2 className='text-xl font-semibold'>1. Who we are</h2>
         <p className='text-muted-foreground'>
-          Minato is operated by a health and safety consultancy acting as the
-          data controller. We provide document management and compliance
-          services to client businesses and their employees.
+          Minato is operated by a health and safety consultancy. For sign-up and
+          account details, we act as the data controller. We provide document
+          management and compliance services to client businesses and their
+          employees.
+        </p>
+        <p className='text-muted-foreground'>
+          For your company&apos;s staff records and documents, your company
+          controls the data and Minato processes it on your company&apos;s
+          behalf. Minato staff can open a company&apos;s workspace to give
+          support, and each time this happens it is logged.
         </p>
         <p className='text-muted-foreground'>
           To contact us about your data, please reach out via your account
@@ -55,6 +68,10 @@ export default function PrivacyPolicy() {
           We collect the following personal data when you use Minato:
         </p>
         <ul className='list-disc list-inside space-y-1 text-muted-foreground'>
+          <li>
+            Sign-up details: your name, work email address, company name, and
+            when you accepted the terms
+          </li>
           <li>Name</li>
           <li>Email address (where provided; some workers have none)</li>
           <li>Job role and, where set, the line manager assigned to you</li>
@@ -79,6 +96,13 @@ export default function PrivacyPolicy() {
           <li>
             Activity logs recording actions taken within the Minato platform
           </li>
+          <li>
+            A short-lived, scrambled count of requests, used only to stop abuse
+          </li>
+          <li>
+            For AI drafting: the details your company types in to draft a risk
+            assessment, and the draft that is returned (see section 5)
+          </li>
         </ul>
       </section>
 
@@ -99,6 +123,14 @@ export default function PrivacyPolicy() {
             Send reminder notifications for outstanding or overdue documents
           </li>
           <li>Allow password resets via email</li>
+          <li>
+            Create your company account from your sign-up details and email you
+            a link to set your password
+          </li>
+          <li>
+            Draft risk assessments with AI, as described in section 5, and keep
+            a short-lived count of requests to stop abuse
+          </li>
           <li>
             Confirm your identity when signing a document, by re-entering your
             password or, at a shared kiosk, your employee number or date of
@@ -126,6 +158,11 @@ export default function PrivacyPolicy() {
         </p>
         <p className='text-muted-foreground'>
           Password reset tokens expire after 1 hour and are deleted once used.
+          Sign-ups that are not finished within 7 days are deleted.
+        </p>
+        <p className='text-muted-foreground'>
+          AI requests and their results are kept for your company&apos;s usage
+          limit and to check the quality of drafts.
         </p>
       </section>
 
@@ -139,8 +176,9 @@ export default function PrivacyPolicy() {
           <li>
             <strong>Microsoft Azure</strong> — file storage, audit logs,
             transactional email delivery and AI-assisted drafting of
-            comprehension questions (Azure AI Foundry). Only document content is
-            sent for drafting, not employee records
+            comprehension questions and risk assessments (Azure AI Foundry). For
+            comprehension questions only document content is sent, not employee
+            records
           </li>
           <li>
             <strong>Document conversion service</strong> — an Azure-hosted
@@ -154,6 +192,19 @@ export default function PrivacyPolicy() {
         </ul>
         <p className='text-muted-foreground'>
           Data is stored within the UK or EEA where possible.
+        </p>
+        <h3 className='text-base font-semibold pt-2'>AI features</h3>
+        <p className='text-muted-foreground'>
+          When your company uses AI to draft a risk assessment, the details it
+          types in and the text of similar risk assessments are sent to
+          Microsoft Azure&apos;s AI service to make the draft. The request and
+          the result are kept for your company&apos;s usage limit and to check
+          draft quality.
+        </p>
+        <p className='text-muted-foreground'>
+          One company&apos;s risk assessments are never used for another
+          company. We ask people not to type names or health details into these
+          drafting forms.
         </p>
       </section>
 

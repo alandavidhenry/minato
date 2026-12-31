@@ -29,6 +29,10 @@ interface RiskAssessmentViewProps {
   content: RiskAssessmentContent
   /** Shown as the heading. Defaults to the activity or task. */
   title?: string
+  /** The next review date, if a review has moved it */
+  reviewDueAt?: string | null
+  /** 'cards' never shows the wide table, for narrow columns such as signing */
+  layout?: 'responsive' | 'cards'
 }
 
 function Value({ text }: { text: string }) {
@@ -238,7 +242,9 @@ function MatrixLegend() {
 
 export function RiskAssessmentView({
   content,
-  title
+  title,
+  reviewDueAt,
+  layout = 'responsive'
 }: RiskAssessmentViewProps) {
   const hazards = content.hazards
   const anyRated = hazards.some((h) => h.initialRating || h.residualRating)
@@ -249,7 +255,7 @@ export function RiskAssessmentView({
         <h1 className='text-xl font-semibold'>
           {title ?? content.processOrActivity}
         </h1>
-        <HeaderGrid fields={headerFields(content)} />
+        <HeaderGrid fields={headerFields(content, reviewDueAt)} />
         <section aria-label='Notes' className='space-y-1 text-sm'>
           <h2 className='text-xs font-medium text-muted-foreground'>Notes</h2>
           <Value text={content.notes ?? ''} />
@@ -267,8 +273,10 @@ export function RiskAssessmentView({
       )}
 
       <section aria-label='Hazards' className='space-y-4'>
-        <HazardTable hazards={hazards} />
-        <div className='space-y-3 md:hidden'>
+        {layout === 'responsive' && <HazardTable hazards={hazards} />}
+        <div
+          className={layout === 'cards' ? 'space-y-3' : 'space-y-3 md:hidden'}
+        >
           {hazards.map((hazard) => (
             <HazardCard key={hazard.id} hazard={hazard} />
           ))}

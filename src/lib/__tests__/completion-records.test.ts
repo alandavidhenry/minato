@@ -804,3 +804,37 @@ describe('recurring sign-offs (validUntil)', () => {
     expect(record.validityStatus).toBe('expiring-soon') // 45d out, 60d lead
   })
 })
+
+describe('deactivated users', () => {
+  it('are not counted as expected signers, but their history stays', async () => {
+    const signedAt = new Date('2024-01-02T00:00:00.000Z')
+    mockPrisma.assignment.findMany.mockResolvedValue([
+      {
+        id: 'a1',
+        userId: null,
+        dueDate: null,
+        templateVersion: 1,
+        template: { id: 't1', title: 'T' },
+        _count: { completions: 1 },
+        completions: [
+          {
+            signedAt,
+            signedById: 'gone',
+            validUntil: null,
+            signedBy: { deactivatedAt: new Date() }
+          }
+        ]
+      }
+    ])
+    mockPrisma.user.count.mockResolvedValue(2)
+
+    const [group] = await getCompletionGroupsByCompany('company_123')
+
+    expect(group.completionCount).toBe(1)
+    expect(group.outstandingCount).toBe(2)
+    expect(mockPrisma.user.count.mock.lastCall?.[0].where).toEqual({
+      customerCompanyId: 'company_123',
+      deactivatedAt: null
+    })
+  })
+})

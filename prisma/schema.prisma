@@ -10,12 +10,10 @@ datasource db {
 }
 
 // ---------------------------------------------------------------------------
-// Tenancy
-// Tenant is included from the start to support future multi-tenancy.
-// All users belong to a Tenant. In the current single-tenant deployment,
-// there is one default Tenant row. tenantId is nullable on User so that
-// existing records survive the migration; it will be made required once
-// multi-tenancy is actively enforced.
+// Tenancy (ADR-016)
+// A customer is one CustomerCompany, and that is the tenant boundary: every
+// customer-facing query is scoped by customerCompanyId (src/lib/access.ts).
+// The single Tenant row is Minato itself and holds platform-wide defaults.
 // ---------------------------------------------------------------------------
 
 model Tenant {
@@ -51,8 +49,10 @@ model User {
   createdAt          DateTime  @default(now())
   tenantId           String? // null = default single-tenant; required when multi-tenancy is enforced
   customerCompanyId  String? // null for consultancy staff; required for customer-role users
+  companyPermissions String[]  @default([]) // CompanyPermission ticks set by the Customer Admin (src/types/company-permissions.ts); ignored for admins
+  deactivatedAt      DateTime? // set = cannot sign in, sign or be assigned documents; signed records are kept
   canReviewTemplates Boolean   @default(false) // staff admin selectable as a reviewer for tenant-library templates
-  emailVerified      Boolean   @default(false) // Better Auth column; not enforced (no verification flow yet)
+  emailVerified      Boolean   @default(false) // Better Auth column; not used. An address is proved by the emailed set-password link
   image              String? // Better Auth column; unused
   updatedAt          DateTime  @updatedAt
 
@@ -134,6 +134,16 @@ model PasswordReset {
   user User @relation(fields: [email], references: [email])
 }
 
+// Requests to public endpoints that send email (src/lib/rate-limit.ts). Keys
+// are hashed, so no IP or email address is stored. The daily cron deletes old rows.
+model RateLimit {
+  key       String   @id
+  count     Int
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
+
 // ---------------------------------------------------------------------------
 // Activity log (audit trail)
 // Append-only. Not foreign-keyed to User so entries survive user deletion.
@@ -147,9 +157,11 @@ model ActivityLog {
   fileName     String
   activityType String
   ipAddress    String   @default("")
+  companyId    String? // company the activity concerns; not a foreign key, so entries survive deletion
   timestamp    DateTime @default(now())
 
   @@index([userId, timestamp])
+  @@index([companyId, timestamp])
   @@index([timestamp])
 }
 
@@ -158,12 +170,15 @@ model ActivityLog {
 // templates → assignments → completions
 // ---------------------------------------------------------------------------
 
-// A client business served by the consultancy.
+// A customer of Minato, and the tenant boundary (ADR-016).
 model CustomerCompany {
   id                 String   @id @default(cuid())
   name               String
   tenantId           String?
-  folderPath         String? // blob storage folder path; auto-set on creation
+  folderPath         String?  @unique // blob storage folder; the customer's file library is confined to it
+  status             String   @default("active") // 'active' | 'suspended'; suspended companies cannot sign in or use the kiosk
+  plan               String   @default("full") // 'trial' | 'full'; limits in src/lib/entitlements.ts
+  termsAcceptedAt    DateTime? // when the self-serve sign-up accepted the terms
   reviewPeriodMonths Int? // company's own default review period for its self-serve templates; null = inherit the tenant default
   createdAt          DateTime @default(now())
 
@@ -171,6 +186,31 @@ model CustomerCompany {
   users          User[]
   assignments    Assignment[]
   ownedTemplates DocumentTemplate[]
+  aiGenerations  AiGeneration[]
+}
+
+// One use of AI by a company. Counts towards its monthly limit, and keeps the
+// request and result so draft quality can be measured against what people
+// went on to complete (ADR-017). Never used for another company.
+model AiGeneration {
+  id                String   @id @default(cuid())
+  customerCompanyId String
+  userId            String
+  kind              String // 'ra-draft' | 'questions'
+  status            String   @default("pending") // 'pending' | 'succeeded' | 'failed'; failed ones do not count
+  model             String?
+  inputTokens       Int?
+  outputTokens      Int?
+  request           Json?
+  result            Json?
+  sourceIds         String[] @default([]) // risk assessments the model was shown
+  templateId        String? // the draft it produced
+  createdAt         DateTime @default(now())
+
+  customerCompany CustomerCompany @relation(fields: [customerCompanyId], references: [id], onDelete: Cascade)
+
+  @@index([customerCompanyId, kind, createdAt])
+  @@index([templateId])
 }
 
 // A reusable H&S document maintained by the consultancy, or a company-specific
@@ -207,6 +247,8 @@ model DocumentTemplate {
   sourceDocOriginalBlobPath String? // retained Word original, for renewal edits; upload templates only
   sourceDocFileName         String? // original filename, for display; upload templates only
   riskAssessment            Json? // RiskAssessmentContent (src/types/risk-assessment.ts); risk-assessment templates only (ADR-015)
+  copiedFromId              String? // library risk assessment this company copy was made from
+  riskAssessmentDraft       Json? // changes to a completed company RA, not yet completed: {title, content, questions}; workers keep signing riskAssessment until then
   reviewDueAt               DateTime? // next scheduled review (default 12 months after publish); reset by publishing a version or "Reviewed - no changes"
   reviewPeriodMonths        Int       @default(12) // months between reviews; used to set reviewDueAt on create/publish/review
   reviewOwnerId             String? // userId of the admin responsible for the review; receives the 30/7/0-day reminder emails

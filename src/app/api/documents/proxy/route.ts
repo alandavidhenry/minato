@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 
 import { logActivity, ActivityType } from '@/lib/activity-logger'
+import { getProxyHeaders } from '@/lib/proxy-headers'
 import { getServerSession } from '@/lib/session'
 
 export async function GET(request: NextRequest) {
@@ -87,17 +88,10 @@ export async function GET(request: NextRequest) {
     // Get the response as an array buffer
     const data = await response.arrayBuffer()
 
-    // Determine content type
-    const contentType =
-      response.headers.get('content-type') ?? 'application/octet-stream'
-
     // Create a new response with the data
     return new NextResponse(data, {
       status: 200,
-      headers: {
-        'Content-Type': contentType,
-        'Cache-Control': 'public, max-age=3600'
-      }
+      headers: getProxyHeaders(response.headers.get('content-type'))
     })
   } catch (error) {
     console.error('Proxy error:', error)

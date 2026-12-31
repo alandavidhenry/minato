@@ -1,16 +1,13 @@
 // src/app/api/documents/versions/route.ts
 import { NextRequest, NextResponse } from 'next/server'
 
-import { canAccessPath } from '@/lib/file-access'
+import { allows } from '@/app/api/documents/allow'
+import { requireFileScope } from '@/lib/file-scope'
 import { getDocumentVersions } from '@/lib/list-blobs'
-import { getServerSession } from '@/lib/session'
 
 export async function GET(request: NextRequest) {
-  // Check authentication
-  const session = await getServerSession()
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
+  const access = await requireFileScope()
+  if (access.response) return access.response
 
   const searchParams = request.nextUrl.searchParams
   const baseName = searchParams.get('baseName')
@@ -22,7 +19,12 @@ export async function GET(request: NextRequest) {
     )
   }
 
-  if (!canAccessPath(session.user, baseName, 'read')) {
+  // The company folder itself is not a document: its name would also match
+  // files beside it
+  if (
+    !allows(access.scope, baseName, 'read') ||
+    baseName === access.scope.root
+  ) {
     return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
   }
 

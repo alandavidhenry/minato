@@ -124,7 +124,7 @@ export function ShareModal({
       >
         <CardHeader className='flex flex-row items-center justify-between space-y-0 pb-2'>
           <CardTitle className='text-xl'>
-            Share &quot;{fileName}&quot;
+            Share &quot;{fileName.split('/').pop()}&quot;
           </CardTitle>
           <Button variant='ghost' size='icon' onClick={handleClose}>
             <X className='h-4 w-4' />

@@ -101,3 +101,17 @@ describe('deleteResetToken', () => {
     ).resolves.toBeUndefined()
   })
 })
+
+describe('createResetToken expiry', () => {
+  it('lasts an hour by default and longer when asked', async () => {
+    const hours = () => {
+      const { expiresAt } =
+        mockPrisma.passwordReset.upsert.mock.lastCall![0].create
+      return Math.round((expiresAt.getTime() - Date.now()) / 3_600_000)
+    }
+    await createResetToken('a@co.com')
+    expect(hours()).toBe(1)
+    await createResetToken('a@co.com', 7 * 86_400_000)
+    expect(hours()).toBe(168)
+  })
+})

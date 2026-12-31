@@ -240,14 +240,14 @@ describe('getTemplatesNeedingReviewReminders', () => {
       }
     ])
     mockGetAllUsers.mockResolvedValue([
-      { id: 'u1', role: 'Tenant Admin' },
+      { id: 'u1', role: 'Platform Admin' },
       { id: 'u2', role: 'Customer User' }
     ])
     mockResolve.mockResolvedValue([{ email: 's@h.com', name: 'Simon' }])
 
     const targets = await getTemplatesNeedingReviewReminders(new Date())
     expect(mockResolve).toHaveBeenCalledWith([
-      { id: 'u1', role: 'Tenant Admin' }
+      { id: 'u1', role: 'Platform Admin' }
     ])
     expect(targets).toHaveLength(1)
   })

@@ -2,6 +2,7 @@ import { EmailClient } from '@azure/communication-email'
 import { NextResponse } from 'next/server'
 
 import { createResetToken } from '@/lib/password-reset'
+import { checkEmailRequestLimits } from '@/lib/rate-limit'
 import { getUserByEmail } from '@/lib/user-database'
 
 export async function POST(request: Request) {
@@ -12,9 +13,16 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Email is required' }, { status: 400 })
     }
 
+    if (!(await checkEmailRequestLimits(request, 'reset', email))) {
+      return NextResponse.json(
+        { error: 'Too many requests. Please try again later.' },
+        { status: 429 }
+      )
+    }
+
     // Always return success — never reveal whether an email address exists
     const user = await getUserByEmail(email.toLowerCase().trim())
-    if (user?.email) {
+    if (user?.email && !user.deactivatedAt) {
       const token = await createResetToken(user.email)
       const resetUrl = `${process.env.BETTER_AUTH_URL}/auth/reset-password?token=${token}`
 

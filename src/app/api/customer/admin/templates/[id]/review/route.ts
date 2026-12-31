@@ -1,32 +1,39 @@
 import { NextRequest, NextResponse } from 'next/server'
 
+import { requireCompany } from '@/lib/access'
+import { getCompanyRiskAssessment } from '@/lib/company-risk-assessments'
+import { getCompanyTemplate } from '@/lib/company-template-access'
 import { getDocumentTemplateById } from '@/lib/document-templates'
-import { getServerSession } from '@/lib/session'
 import { markTemplateReviewed } from '@/lib/template-reviews'
-import { UserRole } from '@/types/rbac'
 
-// "Reviewed - no changes" for a company's own self-serve template
+// "Reviewed - no changes": a completed risk assessment ('ra:approve'), or
+// another of the company's own templates (admins)
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getServerSession()
-  const roles = session?.user?.roles ?? []
-
-  if (!roles.includes(UserRole.CUSTOMER_ADMIN)) {
-    return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
-  }
-
-  const companyId = session?.user?.customerCompanyId
-  if (!companyId) {
-    return NextResponse.json({ error: 'No company assigned.' }, { status: 403 })
-  }
+  const access = await requireCompany('ra:approve')
+  if (access.response) return access.response
+  const { companyId } = access
 
   try {
     const { id } = await params
+    const template = await getDocumentTemplateById(id)
 
-    const existing = await getDocumentTemplateById(id)
-    if (!existing || existing.ownerCompanyId !== companyId) {
+    if (
+      template?.ownerCompanyId === companyId &&
+      template.sourceType === 'risk-assessment'
+    ) {
+      const ra = await getCompanyRiskAssessment(id, companyId)
+      if (ra?.status !== 'completed') {
+        return NextResponse.json(
+          { error: 'Complete this risk assessment before reviewing it.' },
+          { status: 409 }
+        )
+      }
+    } else if (!access.isCompanyAdmin) {
+      return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
+    } else if (!(await getCompanyTemplate(id, access))) {
       return NextResponse.json({ error: 'Template not found' }, { status: 404 })
     }
 
@@ -39,7 +46,7 @@ export async function POST(
     }
 
     const result = await markTemplateReviewed(id, {
-      reviewedBy: session?.user?.id,
+      reviewedBy: access.user.id,
       note
     })
     if (!result) {

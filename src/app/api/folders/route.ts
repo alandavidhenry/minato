@@ -1,21 +1,18 @@
 // src/app/api/folders/route.ts
 import { NextRequest, NextResponse } from 'next/server'
 
-import { canAccessPath } from '@/lib/file-access'
+import { allows } from '@/app/api/documents/allow'
+import { requireFileScope } from '@/lib/file-scope'
 import { getFileManager } from '@/lib/file-system'
-import { getServerSession } from '@/lib/session'
 
 export async function GET(request: NextRequest) {
-  // Check authentication
-  const session = await getServerSession()
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
+  const access = await requireFileScope()
+  if (access.response) return access.response
 
   try {
     const path = request.nextUrl.searchParams.get('path') ?? ''
 
-    if (!canAccessPath(session.user, path, 'read')) {
+    if (!allows(access.scope, path, 'read')) {
       return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
     }
 

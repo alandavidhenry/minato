@@ -1,35 +1,17 @@
 // src/app/api/admin/companies/route.ts
 import { NextRequest, NextResponse } from 'next/server'
 
+import { requireOwner } from '@/lib/access'
+import { buildCompanyFolderPath } from '@/lib/company-folder'
 import {
   createCustomerCompany,
   getAllCustomerCompanies
 } from '@/lib/customer-companies'
 import { getFileManager } from '@/lib/file-system'
-import { getServerSession } from '@/lib/session'
-import { ADMIN_ROLES } from '@/types/rbac'
-
-function slugify(name: string): string {
-  return name
-    .toLowerCase()
-    .replace(/['''"`]/g, '') // strip apostrophes/quotes rather than turning them into separators
-    .replace(/[^a-z0-9]+/g, '-') // replace remaining non-alphanumeric runs with a hyphen
-    .replace(/^-|-$/g, '') // trim leading/trailing hyphens
-}
-
-async function checkAdminPermission() {
-  const session = await getServerSession()
-  const roles = session?.user?.roles ?? []
-  return roles.some((r) => ADMIN_ROLES.includes(r))
-}
 
 export async function GET() {
-  if (!(await checkAdminPermission())) {
-    return NextResponse.json(
-      { error: 'Unauthorized. Admin access required.' },
-      { status: 403 }
-    )
-  }
+  const access = await requireOwner()
+  if (access.response) return access.response
 
   try {
     const companies = await getAllCustomerCompanies()
@@ -44,15 +26,8 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
-  const session = await getServerSession()
-  const roles = session?.user?.roles ?? []
-
-  if (!roles.some((r) => ADMIN_ROLES.includes(r))) {
-    return NextResponse.json(
-      { error: 'Unauthorized. Admin access required.' },
-      { status: 403 }
-    )
-  }
+  const access = await requireOwner()
+  if (access.response) return access.response
 
   try {
     const { name, tenantId } = await request.json()
@@ -64,7 +39,7 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const folderPath = slugify(name)
+    const folderPath = buildCompanyFolderPath(name)
     const company = await createCustomerCompany({ name, tenantId, folderPath })
 
     if (!company) {
@@ -79,8 +54,8 @@ export async function POST(request: NextRequest) {
       const fileManager = getFileManager()
       await fileManager.createFolder(
         folderPath,
-        session?.user?.id ?? 'system',
-        session?.user?.email ?? 'Admin'
+        access.user.id ?? 'system',
+        access.user.email ?? 'Admin'
       )
     } catch (err) {
       console.warn('Could not auto-create company folder:', err)

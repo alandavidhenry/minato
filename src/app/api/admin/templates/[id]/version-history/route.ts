@@ -1,29 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server'
 
+import { requireOwner } from '@/lib/access'
 import { getDocumentTemplateById } from '@/lib/document-templates'
-import { getServerSession } from '@/lib/session'
 import { getTemplateReviews } from '@/lib/template-reviews'
 import { getTemplateVersionHistory } from '@/lib/template-version-history'
 import { getUserById } from '@/lib/user-database'
-import { ADMIN_ROLES } from '@/types/rbac'
 import type { TemplateVersionHistoryEntry } from '@/types/template-version-history'
-
-async function checkAdminPermission() {
-  const session = await getServerSession()
-  const roles = session?.user?.roles ?? []
-  return roles.some((r) => ADMIN_ROLES.includes(r))
-}
 
 export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  if (!(await checkAdminPermission())) {
-    return NextResponse.json(
-      { error: 'Unauthorized. Admin access required.' },
-      { status: 403 }
-    )
-  }
+  const access = await requireOwner()
+  if (access.response) return access.response
 
   try {
     const { id } = await params

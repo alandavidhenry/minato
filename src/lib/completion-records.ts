@@ -352,7 +352,13 @@ type PrismaAssignmentWithCompletionGroup = {
   templateVersion: number
   template: { id: string; title: string }
   _count: { completions: number }
-  completions: { signedAt: Date; signedById: string; validUntil: Date | null }[]
+  completions: {
+    signedAt: Date
+    signedById: string
+    validUntil: Date | null
+    signedBy?: { deactivatedAt: Date | null }
+  }[]
+  user?: { deactivatedAt: Date | null } | null
 }
 
 type PrismaCompletionRecordForAssignment = {
@@ -361,10 +367,22 @@ type PrismaCompletionRecordForAssignment = {
   signedAt: Date
   blobPath: string | null
   formData: unknown
-  signedBy: { id: string; displayName: string; email: string }
+  signedBy: {
+    id: string
+    displayName: string
+    email: string
+    deactivatedAt?: Date | null
+  }
   signerIp: string | null
   signerUserAgent: string | null
   validUntil: Date | null
+}
+
+function toSigner({
+  deactivatedAt: _deactivatedAt,
+  ...signer
+}: PrismaCompletionRecordForAssignment['signedBy']) {
+  return signer
 }
 
 export async function getCompaniesWithCompletions(): Promise<
@@ -407,14 +425,22 @@ export async function getCompletionGroupsByCompany(
         include: {
           template: { select: { id: true, title: true } },
           completions: {
-            select: { signedAt: true, signedById: true, validUntil: true },
+            select: {
+              signedAt: true,
+              signedById: true,
+              validUntil: true,
+              signedBy: { select: { deactivatedAt: true } }
+            },
             orderBy: { signedAt: 'desc' }
           },
+          user: { select: { deactivatedAt: true } },
           _count: { select: { completions: true } }
         },
         orderBy: { createdAt: 'asc' }
       }),
-      prisma.user.count({ where: { customerCompanyId: companyId } })
+      prisma.user.count({
+        where: { customerCompanyId: companyId, deactivatedAt: null }
+      })
     ])
     const leadDays = await getRenewalLeadDaysForCompany(companyId)
 
@@ -448,9 +474,14 @@ export async function getCompletionGroupsByCompany(
       // expected users are counted per distinct user, not per assignment
       const expectedCount = hasCompanyWide
         ? companyUserCount
-        : new Set(current.map((a) => a.userId)).size
+        : new Set(
+            current.filter((a) => !a.user?.deactivatedAt).map((a) => a.userId)
+          ).size
+      // Deactivated people keep their history but are no longer expected
       const validity = summariseUserValidity(
-        current.flatMap((a) => a.completions),
+        current
+          .flatMap((a) => a.completions)
+          .filter((c) => !c.signedBy?.deactivatedAt),
         now,
         leadDays
       )
@@ -467,6 +498,7 @@ export async function getCompletionGroupsByCompany(
       const dueDates = [
         ...current
           .filter((a) => a.userId === null || !completedAssignmentIds.has(a.id))
+          .filter((a) => !a.user?.deactivatedAt)
           .map((a) => a.dueDate)
           .filter((d): d is Date => d !== null),
         ...validity.expiredAt
@@ -520,7 +552,8 @@ export async function getTemplateCompletionSummaryForCompany(
         userId: true,
         dueDate: true,
         templateVersion: true,
-        template: { select: { title: true } }
+        template: { select: { title: true } },
+        user: { select: { deactivatedAt: true } }
       }
     })
     if (assignments.length === 0) return null
@@ -535,17 +568,26 @@ export async function getTemplateCompletionSummaryForCompany(
     const completionRecords = (await prisma.completionRecord.findMany({
       where: { assignmentId: { in: assignmentIds } },
       include: {
-        signedBy: { select: { id: true, displayName: true, email: true } }
+        signedBy: {
+          select: {
+            id: true,
+            displayName: true,
+            email: true,
+            deactivatedAt: true
+          }
+        }
       },
       orderBy: { signedAt: 'desc' }
     })) as PrismaCompletionRecordForAssignment[]
 
     // Lapsed completions no longer count — the user is outstanding again
     const validity = summariseUserValidity(
-      completionRecords.map((r) => ({
-        signedById: r.signedBy.id,
-        validUntil: r.validUntil
-      })),
+      completionRecords
+        .filter((r) => !r.signedBy.deactivatedAt)
+        .map((r) => ({
+          signedById: r.signedBy.id,
+          validUntil: r.validUntil
+        })),
       now,
       leadDays
     )
@@ -559,7 +601,7 @@ export async function getTemplateCompletionSummaryForCompany(
     const hasCompanyWide = current.some((a) => a.userId === null)
     if (hasCompanyWide) {
       expectedUsers = await prisma.user.findMany({
-        where: { customerCompanyId: companyId },
+        where: { customerCompanyId: companyId, deactivatedAt: null },
         select: { id: true, displayName: true, email: true },
         orderBy: { displayName: 'asc' }
       })
@@ -569,14 +611,21 @@ export async function getTemplateCompletionSummaryForCompany(
         .filter((id): id is string => id !== null)
       expectedUsers = await prisma.user.findMany({
         where: { id: { in: userIds } },
-        select: { id: true, displayName: true, email: true },
+        select: {
+          id: true,
+          displayName: true,
+          email: true,
+          deactivatedAt: true
+        },
         orderBy: { displayName: 'asc' }
       })
     }
 
-    const outstandingUsers = expectedUsers.filter(
-      (u) => !completedUserIds.has(u.id)
+    const outstandingUsers = (
+      expectedUsers as PrismaCompletionRecordForAssignment['signedBy'][]
     )
+      .filter((u) => !u.deactivatedAt && !completedUserIds.has(u.id))
+      .map(toSigner)
 
     // Fully-completed individual assignments no longer set the due date; a
     // lapsed completion counts as due on the day it expired
@@ -586,6 +635,7 @@ export async function getTemplateCompletionSummaryForCompany(
     const dueDates = [
       ...current
         .filter((a) => a.userId === null || !completedAssignmentIds.has(a.id))
+        .filter((a) => !a.user?.deactivatedAt)
         .map((a) => a.dueDate)
         .filter((d): d is Date => d !== null),
       ...validity.expiredAt
@@ -608,7 +658,7 @@ export async function getTemplateCompletionSummaryForCompany(
         id: r.id,
         signedAt: r.signedAt.toISOString(),
         blobPath: r.blobPath,
-        signer: r.signedBy,
+        signer: toSigner(r.signedBy),
         signerIp: r.signerIp,
         signerUserAgent: r.signerUserAgent,
         validUntil: r.validUntil ? r.validUntil.toISOString() : null,
@@ -708,12 +758,23 @@ export async function getAssignmentStatusSummary(
     if (assignment.userId) {
       const user = await prisma.user.findUnique({
         where: { id: assignment.userId },
-        select: { id: true, displayName: true, email: true }
+        select: {
+          id: true,
+          displayName: true,
+          email: true,
+          deactivatedAt: true
+        }
       })
-      expectedUsers = user ? [user] : []
+      expectedUsers =
+        user && !user.deactivatedAt
+          ? [toSigner(user as PrismaCompletionRecordForAssignment['signedBy'])]
+          : []
     } else {
       expectedUsers = await prisma.user.findMany({
-        where: { customerCompanyId: assignment.customerCompanyId },
+        where: {
+          customerCompanyId: assignment.customerCompanyId,
+          deactivatedAt: null
+        },
         select: { id: true, displayName: true, email: true },
         orderBy: { displayName: 'asc' }
       })

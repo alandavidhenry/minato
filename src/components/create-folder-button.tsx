@@ -9,10 +9,14 @@ import { Button } from '@/components/ui/button'
 
 interface CreateFolderButtonProps {
   currentPath?: string
+  rootPath?: string
+  rootLabel?: string
 }
 
 export function CreateFolderButton({
-  currentPath = ''
+  currentPath = '',
+  rootPath,
+  rootLabel
 }: CreateFolderButtonProps) {
   const [showModal, setShowModal] = useState(false)
 
@@ -31,6 +35,8 @@ export function CreateFolderButton({
         open={showModal}
         onOpenChange={setShowModal}
         currentPath={currentPath}
+        rootPath={rootPath}
+        rootLabel={rootLabel}
       />
     </>
   )

@@ -283,13 +283,18 @@ export interface RiskAssessmentPDFProps {
   content: RiskAssessmentContent
   /** Template version, shown in the footer when given */
   version?: number | null
+  /** The next review date, if a review has moved it */
+  reviewDueAt?: Date | string | null
 }
 
-export function RiskAssessmentDocument({
+/** The assessment's pages, also appended to a signed completion record */
+export function RiskAssessmentPages({
   content,
-  version
-}: RiskAssessmentPDFProps) {
-  const fields = headerFields(content)
+  version,
+  reviewDueAt,
+  signed = false
+}: RiskAssessmentPDFProps & { signed?: boolean }) {
+  const fields = headerFields(content, reviewDueAt)
   const reference = content.reference ?? ''
   const nextReview = fields.find((f) => f.label === 'Next review date')?.value
   const isLibrary = !content.assessment || !reviewDueDate(content)
@@ -299,70 +304,74 @@ export function RiskAssessmentDocument({
   )
 
   return (
-    <Document title={`Risk assessment ${reference}`.trim()} author='Minato'>
-      <Page size='A4' orientation='landscape' style={styles.page}>
-        {/* Repeats on every page */}
-        <View style={styles.headerBlock} fixed>
-          <Text style={styles.title}>{content.processOrActivity}</Text>
-          {isLibrary && (
-            <Text style={styles.banner}>
-              Generic library template. Not a completed assessment.
-            </Text>
-          )}
-          <View style={styles.fieldGrid}>
-            {fields.map((field) => (
-              <Field
-                key={field.label}
-                label={field.label}
-                value={field.value}
-              />
-            ))}
-          </View>
-        </View>
-
-        {notes !== '' && (
-          <View style={styles.block}>
-            <Text style={styles.blockLabel}>Notes</Text>
-            <Text>{notes}</Text>
-          </View>
+    <Page size='A4' orientation='landscape' style={styles.page}>
+      {/* Repeats on every page */}
+      <View style={styles.headerBlock} fixed>
+        <Text style={styles.title}>{content.processOrActivity}</Text>
+        {isLibrary && (
+          <Text style={styles.banner}>
+            Generic library template. Not a completed assessment.
+          </Text>
         )}
-
-        {content.notices.length > 0 && (
-          <View style={styles.block}>
-            {content.notices.map((notice, i) => (
-              <Text key={i} style={{ marginBottom: 2 }}>
-                {notice}
-              </Text>
-            ))}
-          </View>
-        )}
-
-        <View style={styles.table}>
-          <TableHeading />
-          {content.hazards.map((hazard) => (
-            <HazardRow key={hazard.id} hazard={hazard} />
+        <View style={styles.fieldGrid}>
+          {fields.map((field) => (
+            <Field key={field.label} label={field.label} value={field.value} />
           ))}
         </View>
+      </View>
 
-        {anyRated && <MatrixKey />}
-
-        <View style={styles.footer} fixed>
-          <Text>
-            {[
-              reference && `Ref ${reference}`,
-              version != null && `Version ${version}`,
-              !isLibrary && nextReview && `Next review ${nextReview}`
-            ]
-              .filter(Boolean)
-              .join('  ·  ')}
-          </Text>
-          <Text
-            render={({ pageNumber, totalPages }) =>
-              `Page ${pageNumber} of ${totalPages}`
-            }
-          />
+      {notes !== '' && (
+        <View style={styles.block}>
+          <Text style={styles.blockLabel}>Notes</Text>
+          <Text>{notes}</Text>
         </View>
-      </Page>
+      )}
+
+      {content.notices.length > 0 && (
+        <View style={styles.block}>
+          {content.notices.map((notice, i) => (
+            <Text key={i} style={{ marginBottom: 2 }}>
+              {notice}
+            </Text>
+          ))}
+        </View>
+      )}
+
+      <View style={styles.table}>
+        <TableHeading />
+        {content.hazards.map((hazard) => (
+          <HazardRow key={hazard.id} hazard={hazard} />
+        ))}
+      </View>
+
+      {anyRated && <MatrixKey />}
+
+      <View style={styles.footer} fixed>
+        <Text>
+          {[
+            reference && `Ref ${reference}`,
+            version != null &&
+              `${signed ? 'Signed version' : 'Version'} ${version}`,
+            !isLibrary && nextReview && `Next review ${nextReview}`
+          ]
+            .filter(Boolean)
+            .join('  ·  ')}
+        </Text>
+        <Text
+          render={({ pageNumber, totalPages }) =>
+            `Page ${pageNumber} of ${totalPages}`
+          }
+        />
+      </View>
+    </Page>
+  )
+}
+
+export function RiskAssessmentDocument(props: RiskAssessmentPDFProps) {
+  const reference = props.content.reference ?? ''
+  return (
+    <Document title={`Risk assessment ${reference}`.trim()} author='Minato'>
+      <RiskAssessmentPages {...props} />
     </Document>
   )
 }

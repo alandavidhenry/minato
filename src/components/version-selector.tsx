@@ -22,6 +22,7 @@ interface VersionSelectorProps {
   readonly totalVersions?: number
   readonly onVersionChange: (versionFileName: string) => void
   readonly onUploadNewVersion: () => void
+  readonly canWrite?: boolean
 }
 
 interface VersionItem {
@@ -35,7 +36,8 @@ export function VersionSelector({
   currentVersion = 1,
   totalVersions = 1,
   onVersionChange,
-  onUploadNewVersion
+  onUploadNewVersion,
+  canWrite = true
 }: VersionSelectorProps) {
   const { data: session } = useSession()
   const [versions, setVersions] = useState<VersionItem[]>([])
@@ -76,6 +78,8 @@ export function VersionSelector({
   }, [baseName])
 
   if (totalVersions <= 1) {
+    if (!canWrite) return null
+
     return (
       <Button
         variant='outline'
@@ -123,11 +127,18 @@ export function VersionSelector({
               ))}
             </>
           )}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={onUploadNewVersion} disabled={!session}>
-            <FileUp className='h-4 w-4 mr-2' />
-            Upload New Version
-          </DropdownMenuItem>
+          {canWrite && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onClick={onUploadNewVersion}
+                disabled={!session}
+              >
+                <FileUp className='h-4 w-4 mr-2' />
+                Upload New Version
+              </DropdownMenuItem>
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
     </div>

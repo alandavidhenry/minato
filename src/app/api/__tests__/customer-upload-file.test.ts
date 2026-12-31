@@ -37,7 +37,7 @@ const CUSTOMER_SESSION = {
 }
 
 const ADMIN_SESSION = {
-  user: { id: 'admin_123', roles: ['Tenant Admin'], customerCompanyId: null }
+  user: { id: 'admin_123', roles: ['Platform Admin'], customerCompanyId: null }
 }
 
 const ASSIGNMENT_WITH_FILE_FIELD = {

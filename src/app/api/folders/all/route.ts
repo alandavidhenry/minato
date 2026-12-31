@@ -1,9 +1,9 @@
 // src/app/api/folders/all/route.ts
 import { NextRequest, NextResponse } from 'next/server'
 
-import { canAccessPath } from '@/lib/file-access'
+import { COMPLETED_FORMS_FOLDER } from '@/lib/company-folder'
+import { requireFileScope } from '@/lib/file-scope'
 import { getFileManager } from '@/lib/file-system'
-import { getServerSession } from '@/lib/session'
 
 interface FolderStructure {
   name: string
@@ -32,23 +32,21 @@ interface FileManagerType {
 }
 
 export async function GET(_request: NextRequest) {
-  // Check authentication
-  const session = await getServerSession()
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
-
-  if (!canAccessPath(session.user, '', 'read')) {
-    return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
-  }
+  const access = await requireFileScope()
+  if (access.response) return access.response
 
   try {
     // Use the file manager to list all folders
     const fileManager = getFileManager()
-    const rootContents = await fileManager.listContent('')
+    const { root } = access.scope
+    const rootContents = await fileManager.listContent(root ?? '')
 
-    // Filter to just folders
-    const rootFolders = rootContents.filter((item) => item.isFolder)
+    // Filter to just folders. Nothing can be moved into the signed records.
+    const rootFolders = rootContents.filter(
+      (item) =>
+        item.isFolder &&
+        !(root !== null && item.name === COMPLETED_FORMS_FOLDER)
+    )
 
     // Build the hierarchical structure
     const folderStructure: FolderStructure[] = []
@@ -67,7 +65,19 @@ export async function GET(_request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      contents: folderStructure
+      // A customer sees one entry, their company folder
+      contents:
+        root === null
+          ? folderStructure
+          : [
+              {
+                name: 'Files',
+                path: '',
+                fullPath: root,
+                isFolder: true,
+                children: folderStructure
+              }
+            ]
     })
   } catch (error) {
     console.error('Error listing all folders:', error)

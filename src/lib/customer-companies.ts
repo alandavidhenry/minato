@@ -1,10 +1,18 @@
 import prisma from './prisma'
 
+export const COMPANY_STATUSES = ['active', 'suspended'] as const
+export type CompanyStatus = (typeof COMPANY_STATUSES)[number]
+
+export const COMPANY_PLANS = ['trial', 'full'] as const
+export type CompanyPlan = (typeof COMPANY_PLANS)[number]
+
 export interface CustomerCompanyData {
   id: string
   name: string
   tenantId: string | null
   folderPath: string | null
+  status: CompanyStatus
+  plan: CompanyPlan
   createdAt: string
 }
 
@@ -12,7 +20,9 @@ type PrismaCustomerCompany = {
   id: string
   name: string
   tenantId: string | null
-  folderPath?: string | null // optional until Prisma client is regenerated after migration
+  folderPath: string | null
+  status: string
+  plan: string
   createdAt: Date
 }
 
@@ -24,6 +34,9 @@ function toCustomerCompanyData(
     name: company.name,
     tenantId: company.tenantId,
     folderPath: company.folderPath ?? null,
+    status: company.status === 'suspended' ? 'suspended' : 'active',
+    // Anything unexpected gets the tighter limits
+    plan: company.plan === 'full' ? 'full' : 'trial',
     createdAt: company.createdAt.toISOString()
   }
 }
@@ -77,12 +90,16 @@ export async function getCustomerCompanyById(
 
 export async function updateCustomerCompany(
   id: string,
-  updates: { name?: string }
+  updates: { name?: string; status?: CompanyStatus; plan?: CompanyPlan }
 ): Promise<boolean> {
   try {
     await prisma.customerCompany.update({
       where: { id },
-      data: { ...(updates.name !== undefined && { name: updates.name }) }
+      data: {
+        ...(updates.name !== undefined && { name: updates.name }),
+        ...(updates.status !== undefined && { status: updates.status }),
+        ...(updates.plan !== undefined && { plan: updates.plan })
+      }
     })
     return true
   } catch (error) {

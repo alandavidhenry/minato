@@ -229,7 +229,8 @@ export function isRiskAssessmentContent(
 // Everything that stops a company draft from being completed (plan 1.5).
 // An empty list means the draft can be completed.
 export function getCompletionIssues(
-  content: RiskAssessmentContent
+  content: RiskAssessmentContent,
+  now: Date = new Date()
 ): RiskCompletionIssue[] {
   const issues: RiskCompletionIssue[] = []
 
@@ -270,6 +271,13 @@ export function getCompletionIssues(
     !isValidCustomReviewDate(content.customReviewDate)
   ) {
     issues.push({ code: 'missing-review-period' })
+  }
+
+  if (
+    isValidCustomReviewDate(content.customReviewDate) &&
+    content.customReviewDate <= now.toISOString().slice(0, 10)
+  ) {
+    issues.push({ code: 'review-date-past' })
   }
 
   return issues

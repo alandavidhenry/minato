@@ -45,9 +45,9 @@ export function RenameDialog({
       const folderName = path.split('/').pop() ?? name
       setNewName(folderName)
     } else {
-      // For files, strip the extension
+      // For files, strip the folder and the extension
       const { baseName } = parseFileName(name)
-      setNewName(baseName)
+      setNewName(baseName.split('/').pop() ?? baseName)
     }
   }
 

@@ -62,14 +62,15 @@ export const columns: ColumnDef<typeof documentTableFeatures, Document>[] = [
         aria-label='Select all'
       />
     ),
-    cell: ({ row }) => (
-      <Checkbox
-        checked={row.getIsSelected()}
-        onCheckedChange={(value) => row.toggleSelected(!!value)}
-        aria-label='Select row'
-        disabled={false}
-      />
-    ),
+    cell: ({ row }) =>
+      row.original.readOnly ? null : (
+        <Checkbox
+          checked={row.getIsSelected()}
+          onCheckedChange={(value) => row.toggleSelected(!!value)}
+          aria-label='Select row'
+          disabled={false}
+        />
+      ),
     enableSorting: false
   },
   // Document details columns
@@ -153,6 +154,7 @@ export const columns: ColumnDef<typeof documentTableFeatures, Document>[] = [
           hasVersions={row.original.hasVersions}
           versionNumber={row.original.versionNumber}
           totalVersions={row.original.totalVersions}
+          readOnly={row.original.readOnly}
         />
       )
     },
@@ -172,21 +174,25 @@ export const columns: ColumnDef<typeof documentTableFeatures, Document>[] = [
               <ShareCell name={row.getValue('name')} />
             </>
           )}
-          <MoveCell
-            name={row.getValue('name')}
-            isFolder={isFolder}
-            path={row.original.path}
-          />
-          <RenameCell
-            name={row.getValue('name')}
-            isFolder={isFolder}
-            path={row.original.path}
-          />
-          <DeleteCell
-            name={row.getValue('name')}
-            isFolder={isFolder}
-            path={row.original.path}
-          />
+          {!row.original.readOnly && (
+            <>
+              <MoveCell
+                name={row.getValue('name')}
+                isFolder={isFolder}
+                path={row.original.path}
+              />
+              <RenameCell
+                name={row.getValue('name')}
+                isFolder={isFolder}
+                path={row.original.path}
+              />
+              <DeleteCell
+                name={row.getValue('name')}
+                isFolder={isFolder}
+                path={row.original.path}
+              />
+            </>
+          )}
         </div>
       )
     },

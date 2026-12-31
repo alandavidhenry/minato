@@ -3,6 +3,7 @@
 import dynamic from 'next/dynamic'
 import { useEffect, useState, useCallback } from 'react'
 
+import { toRelativePath, viewUrl } from '@/app/documents/library-path'
 import { VersionUploadModal } from '@/components/version-upload-modal'
 import { parseFileName } from '@/lib/version-manager'
 
@@ -17,9 +18,17 @@ const PDFRenderer = dynamic(
 
 interface PDFDocumentViewerProps {
   readonly fileName: string
+  readonly basePath?: string
+  readonly rootPath?: string
+  readonly canWrite?: boolean
 }
 
-export function PDFDocumentViewer({ fileName }: PDFDocumentViewerProps) {
+export function PDFDocumentViewer({
+  fileName,
+  basePath = '/documents',
+  rootPath = '',
+  canWrite = true
+}: PDFDocumentViewerProps) {
   const [pdfData, setPdfData] = useState<Uint8Array | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
@@ -83,7 +92,7 @@ export function PDFDocumentViewer({ fileName }: PDFDocumentViewerProps) {
       window.history.replaceState(
         {},
         '',
-        `/documents/view/${encodeURIComponent(versionFileName)}`
+        viewUrl(versionFileName, basePath, rootPath)
       )
 
       // Update the current version number
@@ -114,25 +123,26 @@ export function PDFDocumentViewer({ fileName }: PDFDocumentViewerProps) {
 
   // Show error if there's a problem loading the PDF
   if (error) {
-    return <PDFErrorView error={error} />
+    return <PDFErrorView error={error} backHref={basePath} />
   }
 
   return (
     <div className='container mx-auto py-4'>
       <div className='flex flex-col gap-4'>
         <PDFToolbar
-          displayName={displayName}
+          displayName={toRelativePath(displayName, rootPath)}
           currentFileName={currentFileName}
           currentVersion={currentVersion}
           totalVersions={totalVersions}
           onVersionChange={handleVersionChange}
           onNewVersion={() => setShowUploadModal(true)}
+          canWrite={canWrite}
         />
 
         <PDFRenderer
           pdfData={pdfData}
           isLoading={isLoading}
-          fileName={displayName}
+          fileName={toRelativePath(displayName, rootPath)}
         />
       </div>
 
@@ -142,6 +152,7 @@ export function PDFDocumentViewer({ fileName }: PDFDocumentViewerProps) {
           originalFileName={displayName}
           onClose={() => setShowUploadModal(false)}
           onVersionUploaded={handleVersionUploaded}
+          rootPath={rootPath}
         />
       )}
     </div>

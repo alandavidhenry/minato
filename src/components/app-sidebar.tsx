@@ -26,7 +26,8 @@ import {
   TooltipTrigger
 } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
-import { CUSTOMER_ROLES, UserRole } from '@/types/rbac'
+import type { CompanyPermission } from '@/types/company-permissions'
+import { CUSTOMER_ROLES } from '@/types/rbac'
 
 export interface NavItem {
   name: string
@@ -42,133 +43,144 @@ export interface NavGroup {
   items: NavItem[]
 }
 
+const OWNER_GROUPS: NavGroup[] = [
+  {
+    id: 'overview',
+    label: '',
+    items: [{ name: 'Dashboard', href: '/admin', icon: Gauge, exact: true }]
+  },
+  {
+    id: 'organisation',
+    label: 'Organisation',
+    items: [
+      { name: 'Companies', href: '/admin/companies', icon: Building2 },
+      { name: 'Users', href: '/admin/users', icon: Users }
+    ]
+  },
+  {
+    id: 'documents',
+    label: 'Documents',
+    items: [
+      { name: 'Templates', href: '/admin/templates', icon: FileText },
+      { name: 'File library', href: '/documents', icon: FolderOpen }
+    ]
+  },
+  {
+    id: 'compliance',
+    label: 'Compliance',
+    items: [
+      { name: 'Completions', href: '/admin/completions', icon: CheckCircle2 },
+      {
+        name: 'Outstanding',
+        href: '/admin/completions/outstanding',
+        icon: AlertTriangle
+      },
+      {
+        name: 'History',
+        href: '/admin/completions/history',
+        icon: History
+      },
+      { name: 'Assignments', href: '/admin/assignments', icon: ClipboardList },
+      { name: 'Activity logs', href: '/admin/activity', icon: Clock }
+    ]
+  },
+  {
+    id: 'settings',
+    label: 'Settings',
+    items: [{ name: 'General', href: '/admin/settings', icon: Settings }]
+  }
+]
+
+const OWN_DOCUMENTS_GROUP: NavGroup = {
+  id: 'training',
+  label: 'My training',
+  items: [
+    { name: 'My documents', href: '/customer/documents', icon: FileText },
+    {
+      name: 'Completed forms',
+      href: '/customer/completions',
+      icon: FileCheck
+    }
+  ]
+}
+
+export interface NavAccess {
+  isAdmin: boolean
+  isCustomer: boolean
+  isCompanyAdmin: boolean
+  can: (permission: CompanyPermission) => boolean
+  /** Company an owner admin has open for support */
+  workspaceName: string | null
+}
+
+// Company pages this person may open, in reading order
+function companyItems({ can, isCompanyAdmin }: NavAccess): NavItem[] {
+  const items: (NavItem & { show: boolean })[] = [
+    {
+      name: 'Risk assessments',
+      href: '/customer/admin/risk-assessments',
+      icon: ClipboardList,
+      show: can('ra:edit')
+    },
+    {
+      name: 'Team compliance',
+      href: '/customer/admin/completions',
+      icon: CheckCircle2,
+      show: can('completions:view')
+    },
+    {
+      name: 'Files',
+      href: '/customer/files',
+      icon: FolderOpen,
+      show: can('files:view')
+    },
+    {
+      name: 'Other templates',
+      href: '/customer/admin/templates',
+      icon: FilePlus2,
+      show: isCompanyAdmin
+    },
+    {
+      name: 'Users',
+      href: '/customer/admin/users',
+      icon: Users,
+      show: can('users:manage')
+    }
+  ]
+  return items.filter((item) => item.show).map(({ show: _, ...item }) => item)
+}
+
 /*
   Every destination is its own row with its own icon, so the sidebar reads as a
   column of icons when collapsed and as labelled rows when hovered. Groups only
   provide headings — they are not themselves navigable.
 */
+export function buildNavGroups(access: NavAccess): NavGroup[] {
+  const groups: NavGroup[] = []
+  const items = companyItems(access)
+
+  if (items.length > 0) {
+    groups.push({
+      id: 'company',
+      label: access.workspaceName ?? 'Company',
+      items
+    })
+  }
+  if (access.isCustomer) groups.push(OWN_DOCUMENTS_GROUP)
+  if (access.isAdmin) groups.push(...OWNER_GROUPS)
+
+  return groups
+}
+
 export function useNavGroups(): NavGroup[] {
-  const { isAdmin, hasRole } = useRBAC()
-  const isStaff = hasRole(UserRole.TENANT_STAFF)
-  const isCustomerAdmin = hasRole(UserRole.CUSTOMER_ADMIN)
-  const isCustomer = CUSTOMER_ROLES.some((role) => hasRole(role))
-
-  if (isAdmin) {
-    return [
-      {
-        id: 'overview',
-        label: '',
-        items: [{ name: 'Dashboard', href: '/admin', icon: Gauge, exact: true }]
-      },
-      {
-        id: 'organisation',
-        label: 'Organisation',
-        items: [
-          { name: 'Companies', href: '/admin/companies', icon: Building2 },
-          { name: 'Users', href: '/admin/users', icon: Users }
-        ]
-      },
-      {
-        id: 'documents',
-        label: 'Documents',
-        items: [
-          { name: 'Templates', href: '/admin/templates', icon: FileText },
-          { name: 'File library', href: '/documents', icon: FolderOpen }
-        ]
-      },
-      {
-        id: 'compliance',
-        label: 'Compliance',
-        items: [
-          {
-            name: 'Completions',
-            href: '/admin/completions',
-            icon: CheckCircle2
-          },
-          {
-            name: 'Outstanding',
-            href: '/admin/completions/outstanding',
-            icon: AlertTriangle
-          },
-          {
-            name: 'History',
-            href: '/admin/completions/history',
-            icon: History
-          },
-          {
-            name: 'Assignments',
-            href: '/admin/assignments',
-            icon: ClipboardList
-          },
-          { name: 'Activity logs', href: '/admin/activity', icon: Clock }
-        ]
-      },
-      {
-        id: 'settings',
-        label: 'Settings',
-        items: [{ name: 'General', href: '/admin/settings', icon: Settings }]
-      }
-    ]
-  }
-
-  if (isCustomer) {
-    const groups: NavGroup[] = [
-      {
-        id: 'training',
-        label: 'My training',
-        items: [
-          {
-            name: 'My documents',
-            href: '/customer/documents',
-            icon: FileText
-          },
-          {
-            name: 'Completed forms',
-            href: '/customer/completions',
-            icon: FileCheck
-          }
-        ]
-      }
-    ]
-
-    if (isCustomerAdmin) {
-      groups.push({
-        id: 'team',
-        label: 'Team',
-        items: [
-          {
-            name: 'Team compliance',
-            href: '/customer/admin/completions',
-            icon: Users
-          },
-          {
-            name: 'Company templates',
-            href: '/customer/admin/templates',
-            icon: FilePlus2
-          },
-          {
-            name: 'Risk assessments',
-            href: '/customer/admin/risk-assessments',
-            icon: ClipboardList
-          }
-        ]
-      })
-    }
-
-    return groups
-  }
-
-  if (isStaff) {
-    return [
-      {
-        id: 'documents',
-        label: 'Documents',
-        items: [{ name: 'File library', href: '/documents', icon: FolderOpen }]
-      }
-    ]
-  }
-
-  return []
+  const { isAdmin, isCompanyAdmin, can, hasRole, workspace } = useRBAC()
+  return buildNavGroups({
+    isAdmin,
+    isCompanyAdmin,
+    can,
+    isCustomer: CUSTOMER_ROLES.some((role) => hasRole(role)),
+    workspaceName: workspace?.name ?? null
+  })
 }
 
 function matchesItem(pathname: string, item: NavItem) {

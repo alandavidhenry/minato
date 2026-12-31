@@ -4,6 +4,7 @@
 import { Move } from 'lucide-react'
 import { useState } from 'react'
 
+import { useLibrary } from '@/app/documents/library-context'
 import { MoveModal } from '@/components/move-modal'
 import { Button } from '@/components/ui/button'
 
@@ -15,6 +16,7 @@ interface MoveCellProps {
 
 export function MoveCell({ name, isFolder = false, path = '' }: MoveCellProps) {
   const [dialogOpen, setDialogOpen] = useState(false)
+  const library = useLibrary()
 
   // For folders, ensure we use the path
   const displayPath = isFolder ? path : name
@@ -37,6 +39,7 @@ export function MoveCell({ name, isFolder = false, path = '' }: MoveCellProps) {
         name={name}
         isFolder={isFolder}
         path={displayPath}
+        {...library}
       />
     </>
   )

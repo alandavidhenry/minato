@@ -5,6 +5,7 @@ import { Cloud, File, Upload, X } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useState, useRef } from 'react'
 
+import { toRelativePath } from '@/app/documents/library-path'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { toast } from '@/components/ui/use-toast'
@@ -13,13 +14,16 @@ interface VersionUploadModalProps {
   readonly originalFileName: string
   readonly onClose: () => void
   readonly onVersionUploaded: () => void
+  readonly rootPath?: string
 }
 
 export function VersionUploadModal({
   originalFileName,
   onClose,
-  onVersionUploaded
+  onVersionUploaded,
+  rootPath
 }: VersionUploadModalProps) {
+  const shownName = toRelativePath(originalFileName, rootPath)
   const [isDragging, setIsDragging] = useState(false)
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [isUploading, setIsUploading] = useState(false)
@@ -101,7 +105,7 @@ export function VersionUploadModal({
       // Success notification
       toast({
         title: 'New version uploaded',
-        description: `New version of ${originalFileName} has been uploaded.`,
+        description: `New version of ${shownName} has been uploaded.`,
         duration: 3000
       })
 
@@ -146,7 +150,7 @@ export function VersionUploadModal({
         <div className='mb-4 text-sm text-muted-foreground'>
           <p>
             Uploading a new version of:{' '}
-            <span className='font-semibold'>{originalFileName}</span>
+            <span className='font-semibold'>{shownName}</span>
           </p>
         </div>
 

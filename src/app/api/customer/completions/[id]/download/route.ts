@@ -1,26 +1,18 @@
 // src/app/api/customer/completions/[id]/download/route.ts
 import { NextRequest, NextResponse } from 'next/server'
 
+import { requireSigner } from '@/lib/access'
 import { getCompletionById } from '@/lib/completion-records'
-import { getServerSession } from '@/lib/session'
 import { generateSasToken } from '@/lib/storage'
-import { CUSTOMER_ROLES } from '@/types/rbac'
 
 export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getServerSession()
-  const roles = session?.user?.roles ?? []
+  const access = await requireSigner()
+  if (access.response) return access.response
 
-  if (!roles.some((r) => CUSTOMER_ROLES.includes(r))) {
-    return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
-  }
-
-  const userId = session?.user?.id
-  if (!userId) {
-    return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
-  }
+  const userId = access.user.id
 
   try {
     const { id } = await params

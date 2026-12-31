@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
 import type { FormSchema } from '@/types/form-schema'
-import { UserRole } from '@/types/rbac'
 
 import {
   canAccessPath,
@@ -61,29 +60,57 @@ describe('isPathInside', () => {
 })
 
 describe('canAccessPath', () => {
-  it.each([UserRole.CUSTOMER_ADMIN, UserRole.CUSTOMER_USER])(
-    'refuses %s everywhere',
-    (role) => {
-      expect(canAccessPath({ roles: [role] }, 'acme/a.pdf', 'read')).toBe(false)
-      expect(canAccessPath({ roles: [role] }, '', 'read')).toBe(false)
-    }
-  )
+  const owner = { root: null, canRead: true, canWrite: true }
+  const manager = { root: 'acme-1', canRead: true, canWrite: true }
+  const viewer = { root: 'acme-1', canRead: true, canWrite: false }
 
-  it('allows an admin, including at the root', () => {
-    const admin = { roles: [UserRole.PLATFORM_ADMIN] }
-    expect(canAccessPath(admin, 'acme/a.pdf', 'write')).toBe(true)
-    expect(canAccessPath(admin, '', 'read')).toBe(true)
+  it('lets an owner use the whole library, but not unsafe paths', () => {
+    expect(canAccessPath(owner, '', 'read')).toBe(true)
+    expect(canAccessPath(owner, 'other-2/a.pdf', 'write')).toBe(true)
+    expect(canAccessPath(owner, 'a/../b', 'read')).toBe(false)
   })
 
-  it('refuses unsafe paths, unknown roles and missing users', () => {
-    expect(
-      canAccessPath({ roles: [UserRole.PLATFORM_ADMIN] }, 'a/../b', 'read')
-    ).toBe(false)
-    expect(
-      canAccessPath({ roles: ['Customer' as UserRole] }, 'acme', 'read')
-    ).toBe(false)
-    expect(canAccessPath({ roles: [] }, 'acme', 'read')).toBe(false)
-    expect(canAccessPath(null, 'acme', 'read')).toBe(false)
+  it('keeps a customer inside their own folder', () => {
+    for (const path of ['', 'other-2/a.pdf', 'acme-10/a.pdf', 'completions']) {
+      for (const action of ['read', 'add', 'write'] as const) {
+        expect(canAccessPath(manager, path, action)).toBe(false)
+      }
+    }
+    expect(canAccessPath(manager, 'acme-1/../other-2', 'read')).toBe(false)
+  })
+
+  it('lets a manager add to and change things inside the folder', () => {
+    expect(canAccessPath(manager, 'acme-1', 'read')).toBe(true)
+    expect(canAccessPath(manager, 'acme-1', 'add')).toBe(true)
+    expect(canAccessPath(manager, 'acme-1/plans/a.pdf', 'write')).toBe(true)
+  })
+
+  it('never lets a customer change the company folder itself', () => {
+    expect(canAccessPath(manager, 'acme-1', 'write')).toBe(false)
+    expect(canAccessPath(manager, '/acme-1/', 'write')).toBe(false)
+  })
+
+  it('keeps signed records read-only for customers', () => {
+    const signed = 'acme-1/Completed Forms/fire.pdf'
+    expect(canAccessPath(manager, signed, 'read')).toBe(true)
+    expect(canAccessPath(manager, signed, 'write')).toBe(false)
+    expect(canAccessPath(manager, 'acme-1/Completed Forms', 'write')).toBe(
+      false
+    )
+    expect(canAccessPath(manager, 'acme-1/Completed Forms', 'add')).toBe(false)
+    expect(canAccessPath(owner, signed, 'write')).toBe(true)
+  })
+
+  it('lets a viewer read only', () => {
+    expect(canAccessPath(viewer, 'acme-1/a.pdf', 'read')).toBe(true)
+    expect(canAccessPath(viewer, 'acme-1/a.pdf', 'write')).toBe(false)
+    expect(canAccessPath(viewer, 'acme-1', 'add')).toBe(false)
+  })
+
+  it('refuses everything when the company has no folder', () => {
+    const none = { root: '', canRead: true, canWrite: true }
+    expect(canAccessPath(none, '', 'read')).toBe(false)
+    expect(canAccessPath(none, 'acme-1/a.pdf', 'read')).toBe(false)
   })
 })
 

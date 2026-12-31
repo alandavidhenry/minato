@@ -62,7 +62,7 @@ vi.mock('@/lib/user-database', () => ({
 // Helpers
 // ---------------------------------------------------------------------------
 
-const ADMIN_SESSION = { user: { id: 'admin_1', roles: ['Tenant Admin'] } }
+const ADMIN_SESSION = { user: { id: 'admin_1', roles: ['Platform Admin'] } }
 const NON_ADMIN_SESSION = { user: { id: 'user_1', roles: ['Customer User'] } }
 
 const BASE_COMPANY = {
@@ -487,7 +487,22 @@ describe('DELETE /api/admin/completions/[id]', () => {
     expect(mockDeleteBlob).not.toHaveBeenCalled()
   })
 
-  it('returns 500 when the tenant cannot be resolved', async () => {
+  it('reads retention for the tenant resolved from the admin, not the user id', async () => {
+    mockGetServerSession.mockResolvedValue(ADMIN_SESSION)
+    mockGetById.mockResolvedValue(BASE_COMPLETION)
+    mockGetAdminTenantId.mockResolvedValue('tenant_1')
+    mockGetCompletionRetentionYears.mockResolvedValue(7)
+    const req = new NextRequest(
+      'http://localhost/api/admin/completions/record_123',
+      { method: 'DELETE' }
+    )
+    await deleteCompletion(req, idParams('record_123'))
+    expect(mockGetAdminTenantId).toHaveBeenCalledWith('admin_1')
+    expect(mockGetCompletionRetentionYears).toHaveBeenCalledWith('tenant_1')
+    expect(mockGetCompletionRetentionYears).not.toHaveBeenCalledWith('admin_1')
+  })
+
+  it('returns 404 when the tenant cannot be resolved', async () => {
     mockGetServerSession.mockResolvedValue(ADMIN_SESSION)
     mockGetById.mockResolvedValue(BASE_COMPLETION)
     mockGetAdminTenantId.mockResolvedValue(null)
@@ -496,7 +511,9 @@ describe('DELETE /api/admin/completions/[id]', () => {
       { method: 'DELETE' }
     )
     const res = await deleteCompletion(req, idParams('record_123'))
-    expect(res.status).toBe(500)
+    expect(res.status).toBe(404)
+    expect((await res.json()).error).toBe('No tenant found')
+    expect(mockGetAdminTenantId).toHaveBeenCalledWith('admin_1')
     expect(mockDelete).not.toHaveBeenCalled()
   })
 })

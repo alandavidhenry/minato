@@ -3,7 +3,6 @@
 import { Download, FileCheck, Users } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 
-import { CustomerAdminPageGuard } from '@/components/auth/permission-guard'
 import { ReviewDueCard } from '@/components/customer/review-due-card'
 import { WelcomeHeader } from '@/components/customer/welcome-header'
 import { Badge } from '@/components/ui/badge'
@@ -64,7 +63,7 @@ function formatDate(iso: string | null): string {
   return new Date(iso).toLocaleDateString()
 }
 
-function TeamCompletionsContent() {
+export default function TeamCompletionsPage() {
   const [groups, setGroups] = useState<CompletionGroup[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [search, setSearch] = useState('')
@@ -486,13 +485,5 @@ function TeamCompletionsContent() {
         </DialogContent>
       </Dialog>
     </div>
-  )
-}
-
-export default function TeamCompletionsPage() {
-  return (
-    <CustomerAdminPageGuard>
-      <TeamCompletionsContent />
-    </CustomerAdminPageGuard>
   )
 }

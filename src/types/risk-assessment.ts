@@ -114,3 +114,4 @@ export type RiskCompletionIssue =
   | { code: 'missing-company-name' }
   | { code: 'missing-location' }
   | { code: 'missing-review-period' }
+  | { code: 'review-date-past' }

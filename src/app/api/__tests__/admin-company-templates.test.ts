@@ -16,7 +16,7 @@ vi.mock('@/lib/document-templates', () => ({
   getDocumentTemplatesByOwnerCompany: mockGetByOwnerCompany
 }))
 
-const ADMIN_SESSION = { user: { roles: ['Tenant Admin'] } }
+const ADMIN_SESSION = { user: { roles: ['Platform Admin'] } }
 const NON_ADMIN_SESSION = { user: { roles: ['Customer Admin'] } }
 
 const BASE_TEMPLATE = {

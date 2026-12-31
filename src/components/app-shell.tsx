@@ -15,6 +15,7 @@ import {
   SidebarControl,
   SidebarMode
 } from '@/components/sidebar-control'
+import { SupportBanner } from '@/components/support-banner'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { Button } from '@/components/ui/button'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -49,6 +50,12 @@ function Footer() {
   return (
     <footer className='border-t py-4'>
       <div className='container mx-auto text-center text-sm text-muted-foreground'>
+        <Link href='/terms' className='hover:underline'>
+          Terms
+        </Link>
+        <span className='mx-2' aria-hidden='true'>
+          ·
+        </span>
         <Link href='/privacy' className='hover:underline'>
           Privacy Policy
         </Link>
@@ -236,6 +243,7 @@ export function AppShell({ children }: { readonly children: React.ReactNode }) {
               <UserMenu />
             </div>
           </header>
+          <SupportBanner />
 
           <main className='min-w-0 flex-1 overflow-y-auto'>
             <div className='p-4 md:p-6'>{children}</div>

@@ -32,6 +32,7 @@ export interface UserData {
   dateOfBirth: string | null
   createdAt: string
   customerCompanyId: string | null
+  deactivatedAt: string | null
 }
 
 type PrismaUser = {
@@ -45,6 +46,7 @@ type PrismaUser = {
   dateOfBirth: Date | null
   createdAt: Date
   customerCompanyId: string | null
+  deactivatedAt: Date | null
 }
 
 function toUserData(user: PrismaUser): UserData {
@@ -60,7 +62,8 @@ function toUserData(user: PrismaUser): UserData {
       ? user.dateOfBirth.toISOString().slice(0, 10)
       : null,
     createdAt: user.createdAt.toISOString(),
-    customerCompanyId: user.customerCompanyId
+    customerCompanyId: user.customerCompanyId,
+    deactivatedAt: user.deactivatedAt?.toISOString() ?? null
   }
 }
 
@@ -228,9 +231,18 @@ export async function getNoEmailUsersByCompany(
 
 export async function updateUser(
   id: string,
-  updates: Partial<Omit<UserData, 'id' | 'email' | 'createdAt'>>
+  updates: Partial<
+    Omit<UserData, 'id' | 'email' | 'createdAt' | 'deactivatedAt'>
+  >
 ): Promise<boolean> {
   try {
+    if (updates.customerCompanyId !== undefined) {
+      // Access and line manager belong to the company the person is leaving
+      await prisma.user.updateMany({
+        where: { id, NOT: { customerCompanyId: updates.customerCompanyId } },
+        data: { companyPermissions: [], lineManagerId: null }
+      })
+    }
     await prisma.user.update({
       where: { id },
       data: {
@@ -258,6 +270,29 @@ export async function updateUser(
     return true
   } catch (error) {
     console.error('Error updating user:', error)
+    return false
+  }
+}
+
+/** Disabling signs the person out at once. Signed records are kept. */
+export async function setUserActive(
+  id: string,
+  active: boolean
+): Promise<boolean> {
+  try {
+    const { email } = await prisma.user.update({
+      where: { id },
+      data: { deactivatedAt: active ? null : new Date() },
+      select: { email: true }
+    })
+    if (!active) {
+      await prisma.session.deleteMany({ where: { userId: id } })
+      // An outstanding link must not set a password
+      if (email) await prisma.passwordReset.deleteMany({ where: { email } })
+    }
+    return true
+  } catch (error) {
+    console.error('Error changing account status:', error)
     return false
   }
 }
@@ -492,12 +527,16 @@ export async function updateUserProfile(
 export async function resolveEmailRecipients(
   users: UserData[]
 ): Promise<{ email: string; name: string }[]> {
-  const emailUsers = users.filter((u) => u.email)
-  const noEmailUsers = users.filter((u) => !u.email && u.lineManagerId)
+  // Deactivated people get nothing, directly or through their line manager
+  const active = users.filter((u) => !u.deactivatedAt)
+  const emailUsers = active.filter((u) => u.email)
+  const noEmailUsers = active.filter((u) => !u.email && u.lineManagerId)
 
   const managerIds = [...new Set(noEmailUsers.map((u) => u.lineManagerId!))]
   const managers = await Promise.all(managerIds.map((id) => getUserById(id)))
-  const managerMap = new Map(managers.filter(Boolean).map((m) => [m!.id, m!]))
+  const managerMap = new Map(
+    managers.filter((m) => m && !m.deactivatedAt).map((m) => [m!.id, m!])
+  )
 
   const recipients: { email: string; name: string }[] = [
     ...emailUsers.map((u) => ({ email: u.email!, name: u.displayName })),

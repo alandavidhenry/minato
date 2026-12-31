@@ -68,10 +68,14 @@ function reviewPeriodText(content: RiskAssessmentContent): string {
 /**
  * The header fields in the agreed order. Company name, division, location,
  * reference and so on are blank on library RAs. The date and assessor fill in
- * when a company completes the RA.
+ * when a company completes the RA. A reviewDueAt, when given, is the next
+ * review date: a review without changes moves only that.
  */
-export function headerFields(content: RiskAssessmentContent): HeaderField[] {
-  const due = reviewDueDate(content)
+export function headerFields(
+  content: RiskAssessmentContent,
+  reviewDueAt?: Date | string | null
+): HeaderField[] {
+  const due = reviewDueAt ? new Date(reviewDueAt) : reviewDueDate(content)
   return [
     { label: 'Company name', value: content.companyName ?? '' },
     { label: 'Division', value: content.division ?? '' },
@@ -105,4 +109,31 @@ export function ratingDisplay(
     score: calculateRiskScore(rating),
     band: getRiskBand(calculateRiskScore(rating), matrix)
   }
+}
+
+/**
+ * Why a document cannot be signed now, or null. readVersion is the template
+ * version the signer was sent; older clients send none.
+ */
+export function getSigningBlock(
+  template: {
+    sourceType?: string
+    version?: number
+    riskAssessment?: RiskAssessmentContent | null
+  },
+  readVersion: unknown
+): { error: string; versionError?: true } | null {
+  if (
+    template.sourceType === 'risk-assessment' &&
+    !template.riskAssessment?.assessment
+  ) {
+    return { error: 'This risk assessment is not ready to sign.' }
+  }
+  if (readVersion != null && readVersion !== template.version) {
+    return {
+      error: 'This document has been updated. Please read the new version.',
+      versionError: true
+    }
+  }
+  return null
 }

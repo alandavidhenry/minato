@@ -176,6 +176,7 @@ module "ai_foundry" {
   model_version             = var.ai_foundry.model_version
   model_deployment_sku_name = var.ai_foundry.model_deployment_sku_name
   model_capacity            = var.ai_foundry.model_capacity
+  risk_assessment_model     = var.ai_foundry.risk_assessment_model
   tags                      = local.common_tags
 
   depends_on = [time_sleep.kv_deployer_propagation]
@@ -202,8 +203,8 @@ module "app_service" {
   app_settings = merge(var.extra_app_settings, {
     "AZURE_STORAGE_CONNECTION_STRING"       = "@Microsoft.KeyVault(SecretUri=${azurerm_key_vault_secret.storage_connection_string.versionless_id})"
     "AZURE_STORAGE_CONTAINER_NAME"          = var.storage_container.name
-    "BETTER_AUTH_URL"                          = "https://app-${var.project}-${var.environment}-${local.app_service_location_short}.azurewebsites.net"
-    "BETTER_AUTH_SECRET"                       = "@Microsoft.KeyVault(SecretUri=${azurerm_key_vault_secret.nextauth_secret.versionless_id})"
+    "BETTER_AUTH_URL"                       = "https://app-${var.project}-${var.environment}-${local.app_service_location_short}.azurewebsites.net"
+    "BETTER_AUTH_SECRET"                    = "@Microsoft.KeyVault(SecretUri=${azurerm_key_vault_secret.nextauth_secret.versionless_id})"
     "DOCUMENT_INTELLIGENCE_ENDPOINT"        = "@Microsoft.KeyVault(SecretUri=${module.document_intelligence.document_intelligence_endpoint_secret_versionless_id})"
     "DOCUMENT_INTELLIGENCE_KEY"             = "@Microsoft.KeyVault(SecretUri=${module.document_intelligence.document_intelligence_key_secret_versionless_id})"
     "AZURE_COMMUNICATION_CONNECTION_STRING" = "@Microsoft.KeyVault(SecretUri=${module.communication_service.acs_connection_string_secret_versionless_id})"
@@ -217,6 +218,8 @@ module "app_service" {
     "AI_FOUNDRY_ENDPOINT"                   = "@Microsoft.KeyVault(SecretUri=${module.ai_foundry.ai_foundry_endpoint_secret_versionless_id})"
     "AI_FOUNDRY_KEY"                        = "@Microsoft.KeyVault(SecretUri=${module.ai_foundry.ai_foundry_key_secret_versionless_id})"
     "AI_FOUNDRY_DEPLOYMENT_NAME"            = module.ai_foundry.deployment_name
+    "AI_FOUNDRY_RA_DEPLOYMENT_NAME"         = module.ai_foundry.risk_assessment_deployment_name
+    "SIGNUP_ENABLED"                        = tostring(var.signup_enabled)
   })
 }
 

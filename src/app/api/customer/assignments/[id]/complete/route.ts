@@ -2,6 +2,7 @@
 import { BlobServiceClient } from '@azure/storage-blob'
 import { NextRequest, NextResponse } from 'next/server'
 
+import { requireSigner } from '@/lib/access'
 import { getAssignmentWithTemplate } from '@/lib/assignments'
 import {
   createCompletionRecord,
@@ -16,12 +17,11 @@ import {
   getVisibleFormData
 } from '@/lib/form-validation'
 import { generateCompletionPDF } from '@/lib/pdf/completion-pdf'
-import { getServerSession } from '@/lib/session'
+import { getSigningBlock } from '@/lib/risk-assessment-view'
 import { isValidSignatureDataUrl } from '@/lib/signature'
 import { verifyPasswordById } from '@/lib/user-database'
 import { generateVersionId } from '@/lib/version-manager'
 import type { ComprehensionQuestion } from '@/types/comprehension-question'
-import { CUSTOMER_ROLES } from '@/types/rbac'
 
 function sanitizeFilename(title: string): string {
   return title.replace(/[/\\:*?"<>|]/g, '-').trim()
@@ -64,24 +64,13 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getServerSession()
-  const roles = session?.user?.roles ?? []
+  const access = await requireSigner()
+  if (access.response) return access.response
 
-  if (!roles.some((r) => CUSTOMER_ROLES.includes(r))) {
-    return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
-  }
-
-  const customerCompanyId = session?.user?.customerCompanyId
-  const userId = session?.user?.id
-  const signerName = session?.user?.name ?? 'Unknown'
-  const signerEmail = session?.user?.email ?? ''
-
-  if (!customerCompanyId || !userId) {
-    return NextResponse.json(
-      { error: 'No company associated with this account.' },
-      { status: 403 }
-    )
-  }
+  const customerCompanyId = access.companyId
+  const userId = access.user.id
+  const signerName = access.user.name ?? 'Unknown'
+  const signerEmail = access.user.email ?? ''
 
   try {
     const { id: assignmentId } = await params
@@ -101,6 +90,15 @@ export async function POST(
     }
 
     const body = await request.json().catch(() => ({}))
+
+    const notSignable = getSigningBlock(
+      assignment.template,
+      body.templateVersion
+    )
+    if (notSignable) {
+      return NextResponse.json(notSignable, { status: 409 })
+    }
+
     const formData: Record<string, unknown> = body.formData ?? {}
     const submittedAnswers: { id: string; answer: string }[] =
       body.answers ?? []
@@ -159,7 +157,7 @@ export async function POST(
       )
     }
 
-    const sessionName = (session?.user?.name ?? '').trim()
+    const sessionName = (access.user.name ?? '').trim()
     if (
       sessionName &&
       declarationName.toLowerCase() !== sessionName.toLowerCase()
@@ -286,7 +284,15 @@ export async function POST(
         formSchema: visibleSchema,
         formData: visibleFormData,
         declarationName,
-        signatureDataUrl
+        signatureDataUrl,
+        ...(assignment.template.sourceType === 'risk-assessment' &&
+          assignment.template.riskAssessment && {
+            riskAssessment: {
+              content: assignment.template.riskAssessment,
+              version: assignment.template.version,
+              reviewDueAt: assignment.template.reviewDueAt
+            }
+          })
       })
       const blobPath = await uploadPdfToBlob(
         record.id,

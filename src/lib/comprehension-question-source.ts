@@ -3,6 +3,35 @@ import { extractTextFromPdfBuffer } from '@/lib/document-text-extraction'
 import { downloadBlob } from '@/lib/storage'
 
 const MIN_EXTRACTED_TEXT_LENGTH = 20
+const MAX_RISK_ASSESSMENT_LENGTH = 24000
+
+// Only what a signer should understand: no ratings, people or company details
+function riskAssessmentText({
+  title,
+  riskAssessment
+}: DocumentTemplateData): string {
+  let text = [
+    title,
+    riskAssessment && `Activity: ${riskAssessment.processOrActivity}`,
+    ...(riskAssessment?.notices ?? [])
+  ]
+    .filter(Boolean)
+    .join('\n')
+    .slice(0, MAX_RISK_ASSESSMENT_LENGTH)
+
+  for (const hazard of riskAssessment?.hazards ?? []) {
+    const block = [
+      `Hazard: ${hazard.hazard}`,
+      `Persons at risk: ${hazard.personsAtRisk}`,
+      `Existing controls: ${hazard.existingControls}`,
+      `Further actions: ${hazard.furtherActions}`
+    ].join('\n')
+    if (text.length + block.length + 2 > MAX_RISK_ASSESSMENT_LENGTH) break
+    text += `\n\n${block}`
+  }
+
+  return text
+}
 
 export async function getTemplateSourceText(
   template: DocumentTemplateData
@@ -25,6 +54,10 @@ export async function getTemplateSourceText(
     }
 
     return text
+  }
+
+  if (template.sourceType === 'risk-assessment') {
+    return riskAssessmentText(template)
   }
 
   const fieldLabels = (template.formSchema ?? [])

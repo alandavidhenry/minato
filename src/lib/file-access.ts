@@ -2,14 +2,22 @@
 // Who may touch which stored file. Every route that takes a blob path from the
 // client must check it here: a signed-in session alone proves nothing about
 // which company a path belongs to.
+import { COMPLETED_FORMS_FOLDER } from '@/lib/company-folder'
 import { isFieldVisible } from '@/lib/form-schema-utils'
 import type { FormSchema } from '@/types/form-schema'
-import { CUSTOMER_ROLES, UserRole } from '@/types/rbac'
 
-export type FileAction = 'read' | 'write'
+/**
+ * read: list or open. add: put something into this folder. write: change,
+ * move or delete this item itself.
+ */
+export type FileAction = 'read' | 'add' | 'write'
 
-export interface FileAccessUser {
-  roles: UserRole[]
+/** The part of the file library one person may use */
+export interface FileScope {
+  /** Company folder, or null for the whole library (owner admins) */
+  root: string | null
+  canRead: boolean
+  canWrite: boolean
 }
 
 /**
@@ -35,24 +43,25 @@ export function isPathInside(path: unknown, folder: string): boolean {
   return target === parent || target.startsWith(`${parent}/`)
 }
 
-function isStaff(user: FileAccessUser): boolean {
-  const known = Object.values(UserRole) as string[]
-  return user.roles.some(
-    (role) => known.includes(role) && !CUSTOMER_ROLES.includes(role)
-  )
-}
-
 /**
- * Whether the user may use the file library on this path. Customer roles have
- * no access: the library spans every company.
+ * Whether this path may be used this way. Customers stay inside their company
+ * folder, cannot change the folder itself, and can only read signed records.
  */
 export function canAccessPath(
-  user: FileAccessUser | null | undefined,
+  scope: FileScope,
   path: unknown,
-  _action: FileAction
+  action: FileAction
 ): boolean {
-  if (!user || normaliseBlobPath(path) === null) return false
-  return isStaff(user)
+  const target = normaliseBlobPath(path)
+  if (target === null) return false
+  if (!(action === 'read' ? scope.canRead : scope.canWrite)) return false
+  if (scope.root === null) return true
+
+  const root = normaliseBlobPath(scope.root)
+  if (!root || !isPathInside(target, root)) return false
+  if (action === 'read') return true
+  if (action === 'write' && target === root) return false
+  return !isPathInside(target, `${root}/${COMPLETED_FORMS_FOLDER}`)
 }
 
 /** Where a company admin's uploaded template documents are stored */

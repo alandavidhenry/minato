@@ -5,6 +5,7 @@ import type {
   DocumentTemplateUploadMode
 } from '@/types/document-template'
 import type { FormSchema } from '@/types/form-schema'
+import type { RiskAssessmentContent } from '@/types/risk-assessment'
 
 import prisma from './prisma'
 import { toJsonValue } from './prisma-json'
@@ -36,6 +37,14 @@ export interface AssignmentWithTemplate extends AssignmentData {
     sourceDocBlobPath: string | null
     sourceDocFileName: string | null
     reviewDueAt: string | null
+  }
+}
+
+/** One assignment read for signing, with the version the signer will see */
+export type AssignmentWithSignableTemplate = AssignmentWithTemplate & {
+  template: {
+    version: number
+    riskAssessment: RiskAssessmentContent | null
   }
 }
 
@@ -197,14 +206,29 @@ export async function getAssignmentById(
 
 export async function getAssignmentWithTemplate(
   id: string
-): Promise<AssignmentWithTemplate | null> {
+): Promise<AssignmentWithSignableTemplate | null> {
   try {
     const assignment = await prisma.assignment.findUnique({
       where: { id },
-      include: { template: { select: TEMPLATE_SELECT } }
+      include: {
+        template: {
+          select: { ...TEMPLATE_SELECT, version: true, riskAssessment: true }
+        }
+      }
     })
     if (!assignment) return null
-    return toAssignmentWithTemplate(assignment)
+    const { version, riskAssessment } = assignment.template
+    const content = riskAssessment as RiskAssessmentContent | null
+    const base = toAssignmentWithTemplate(assignment)
+    return {
+      ...base,
+      template: {
+        ...base.template,
+        version,
+        // Until first completed this is a draft, which signers never see
+        riskAssessment: content?.assessment ? content : null
+      }
+    }
   } catch (error) {
     console.error('Error getting assignment with template:', error)
     return null
@@ -437,6 +461,13 @@ export async function enrollUserInMatchingAssignments(
       where: { customerCompanyId, userId: null, autoEnroll: true }
     })
 
+    if (candidates.length === 0) return []
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { deactivatedAt: true }
+    })
+    if (user?.deactivatedAt) return []
+
     const created: AssignmentData[] = []
     for (const candidate of candidates) {
       const targetJobRoles = Array.isArray(candidate.targetJobRoles)
@@ -483,7 +514,10 @@ export async function enrollMatchingUsersForAssignment(
 
   try {
     const users = await prisma.user.findMany({
-      where: { customerCompanyId: assignment.customerCompanyId },
+      where: {
+        customerCompanyId: assignment.customerCompanyId,
+        deactivatedAt: null
+      },
       select: { id: true, jobRole: true }
     })
 

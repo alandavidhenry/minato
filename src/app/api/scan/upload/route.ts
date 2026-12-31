@@ -2,7 +2,8 @@
 import { BlobServiceClient } from '@azure/storage-blob'
 import { NextRequest, NextResponse } from 'next/server'
 
-import { canAccessPath } from '@/lib/file-access'
+import { requireOwner } from '@/lib/access'
+import { normaliseBlobPath } from '@/lib/file-access'
 import { getServerSession } from '@/lib/session'
 
 export async function POST(request: NextRequest) {
@@ -12,7 +13,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
-  if (!canAccessPath(session.user, '', 'write')) {
+  // The whole library: owner admins only
+  const owner = await requireOwner()
+  if (owner.response) {
     return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
   }
 
@@ -49,7 +52,7 @@ export async function POST(request: NextRequest) {
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-')
     const fileName = `scanned_${timestamp}_${file.name}`
 
-    if (!canAccessPath(session.user, fileName, 'write')) {
+    if (normaliseBlobPath(fileName) === null) {
       return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
     }
 

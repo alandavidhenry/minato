@@ -10,6 +10,9 @@ const { mockGetServerSession } = vi.hoisted(() => ({
   mockGetServerSession: vi.fn()
 }))
 vi.mock('@/lib/session', () => ({ getServerSession: mockGetServerSession }))
+vi.mock('@/lib/customer-companies', () => ({
+  getCustomerCompanyById: vi.fn()
+}))
 
 const { mockListBlobsFlat, mockContainerClient } = vi.hoisted(() => {
   const mockListBlobsFlat = vi.fn()

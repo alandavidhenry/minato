@@ -31,8 +31,8 @@ vi.mock('@/lib/prisma', () => ({ default: mockPrisma }))
 // Helpers
 // ---------------------------------------------------------------------------
 
-const ADMIN_SESSION = { user: { roles: ['Tenant Admin'] } }
-const STAFF_SESSION = { user: { roles: ['Tenant Staff'] } }
+const ADMIN_SESSION = { user: { roles: ['Platform Admin'] } }
+const STAFF_SESSION = { user: { roles: ['Customer User'] } }
 const NON_ADMIN_SESSION = { user: { roles: ['Customer User'] } }
 
 const BASE_LOG = {
@@ -72,13 +72,11 @@ describe('GET /api/admin/activity', () => {
     expect(res.status).toBe(403)
   })
 
-  it('allows Tenant Staff to view logs', async () => {
+  it('returns 403 for a Customer User who previously had staff access', async () => {
     mockGetServerSession.mockResolvedValueOnce(STAFF_SESSION)
-    mockGetActivityLogs.mockResolvedValueOnce([BASE_LOG])
     const res = await getActivityLogs(makeRequest())
-    expect(res.status).toBe(200)
-    const body = await res.json()
-    expect(body.logs).toHaveLength(1)
+    expect(res.status).toBe(403)
+    expect(mockGetActivityLogs).not.toHaveBeenCalled()
   })
 
   it('returns all logs for admin with no filters', async () => {
@@ -90,7 +88,7 @@ describe('GET /api/admin/activity', () => {
     expect(body.logs).toEqual([BASE_LOG])
     expect(mockGetActivityLogs).toHaveBeenCalledWith({
       userId: undefined,
-      userIds: undefined,
+      companyId: undefined,
       startDate: undefined,
       endDate: undefined
     })
@@ -106,34 +104,16 @@ describe('GET /api/admin/activity', () => {
     )
   })
 
-  it('resolves companyId to userIds and passes them to getActivityLogs', async () => {
+  it('passes companyId straight through to getActivityLogs without a user lookup', async () => {
     mockGetServerSession.mockResolvedValueOnce(ADMIN_SESSION)
-    mockPrisma.user.findMany.mockResolvedValueOnce([
-      { id: 'user_1' },
-      { id: 'user_2' }
-    ])
     mockGetActivityLogs.mockResolvedValueOnce([BASE_LOG])
 
     const res = await getActivityLogs(makeRequest({ companyId: 'company_x' }))
     expect(res.status).toBe(200)
-    expect(mockPrisma.user.findMany).toHaveBeenCalledWith({
-      where: { customerCompanyId: 'company_x' },
-      select: { id: true }
-    })
+    expect(mockPrisma.user.findMany).not.toHaveBeenCalled()
     expect(mockGetActivityLogs).toHaveBeenCalledWith(
-      expect.objectContaining({ userIds: ['user_1', 'user_2'] })
+      expect.objectContaining({ companyId: 'company_x' })
     )
-  })
-
-  it('returns empty array immediately when company has no users', async () => {
-    mockGetServerSession.mockResolvedValueOnce(ADMIN_SESSION)
-    mockPrisma.user.findMany.mockResolvedValueOnce([])
-
-    const res = await getActivityLogs(makeRequest({ companyId: 'empty_co' }))
-    expect(res.status).toBe(200)
-    const body = await res.json()
-    expect(body.logs).toEqual([])
-    expect(mockGetActivityLogs).not.toHaveBeenCalled()
   })
 
   it('normalises date params to ISO timestamps', async () => {

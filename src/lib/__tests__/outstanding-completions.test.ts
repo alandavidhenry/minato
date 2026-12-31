@@ -53,6 +53,16 @@ afterEach(() => {
 })
 
 describe('getOutstandingCompletions', () => {
+  it('leaves out people who have been deactivated', async () => {
+    await getOutstandingCompletions()
+    expect(mockPrisma.assignment.findMany.mock.calls[0][0].where).toEqual({
+      OR: [{ userId: null }, { user: { deactivatedAt: null } }]
+    })
+    expect(mockPrisma.user.groupBy.mock.calls[0][0].where).toMatchObject({
+      deactivatedAt: null
+    })
+  })
+
   it('returns an empty array when there are no assignments', async () => {
     const result = await getOutstandingCompletions()
     expect(result).toEqual([])

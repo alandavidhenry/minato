@@ -654,3 +654,48 @@ describe('kiosk sign-off file ownership', () => {
     expect(res.status).toBe(200)
   })
 })
+
+describe('kiosk for suspended companies and deactivated workers', () => {
+  const DEACTIVATED = {
+    ...NO_EMAIL_WORKER,
+    deactivatedAt: '2026-01-01T00:00:00.000Z'
+  }
+  const list = () =>
+    getKioskData(makeGetRequest('co_1'), {
+      params: Promise.resolve({ companyId: 'co_1' })
+    })
+  const sign = () =>
+    completeKiosk(
+      makePostRequest('co_1', 'asgn_1', {
+        workerId: 'worker_1',
+        declarationName: 'Bob Smith',
+        signatureDataUrl: VALID_SIGNATURE
+      }),
+      { params: Promise.resolve({ companyId: 'co_1', assignmentId: 'asgn_1' }) }
+    )
+
+  it('hides a suspended company', async () => {
+    mockGetCompanyById.mockResolvedValue({ ...COMPANY, status: 'suspended' })
+    for (const res of [await list(), await sign()]) {
+      expect(res.status).toBe(404)
+      expect((await res.json()).error).toBe('Company not found')
+    }
+    expect(mockGetNoEmailUsersByCompany).not.toHaveBeenCalled()
+    expect(mockCreateCompletionRecord).not.toHaveBeenCalled()
+  })
+
+  it('leaves deactivated workers out of the list', async () => {
+    mockGetNoEmailUsersByCompany.mockResolvedValue([DEACTIVATED])
+    expect((await (await list()).json()).workers).toEqual([])
+  })
+
+  it('refuses a deactivated worker signing', async () => {
+    mockGetUserById.mockResolvedValue(DEACTIVATED)
+    const res = await sign()
+    expect(res.status).toBe(403)
+    expect((await res.json()).error).toBe(
+      'Worker not found or not eligible for kiosk sign-off'
+    )
+    expect(mockCreateCompletionRecord).not.toHaveBeenCalled()
+  })
+})

@@ -141,3 +141,71 @@ describe('getTemplateSourceText — upload templates', () => {
     )
   })
 })
+
+describe('getTemplateSourceText — risk assessments', () => {
+  const hazard = (n: number, filler = '') => ({
+    id: `h${n}`,
+    hazard: `Hazard number ${n}`,
+    personsAtRisk: `Persons ${n}`,
+    existingControls: `Controls ${n} ${filler}`,
+    furtherActions: `Actions ${n} end`,
+    initialRating: { likelihood: 5 as const, severity: 5 as const }
+  })
+
+  const ra = (hazards: ReturnType<typeof hazard>[]) =>
+    baseTemplate({
+      sourceType: 'risk-assessment',
+      title: 'Forklift RA',
+      riskAssessment: {
+        processOrActivity: 'Loading lorries',
+        notices: ['Ask a manager'],
+        hazards,
+        companyName: 'Tasty Foods Ltd',
+        location: 'Warehouse',
+        notes: 'Private note',
+        assessment: {
+          assessedById: 'u1',
+          assessedByName: 'Sam Lee',
+          assessedAt: '2026-12-01T09:00:00.000Z'
+        }
+      }
+    })
+
+  it('gives the activity, notices and hazard text only', async () => {
+    const text = await getTemplateSourceText(ra([hazard(1)]))
+
+    for (const part of [
+      'Forklift RA',
+      'Loading lorries',
+      'Ask a manager',
+      'Hazard number 1',
+      'Persons 1',
+      'Controls 1',
+      'Actions 1'
+    ]) {
+      expect(text).toContain(part)
+    }
+    for (const part of [
+      'Tasty Foods',
+      'Warehouse',
+      'Private note',
+      'Sam Lee',
+      '25',
+      'likelihood'
+    ]) {
+      expect(text).not.toContain(part)
+    }
+  })
+
+  it('cuts a long assessment between hazards', async () => {
+    const filler = 'x'.repeat(5000)
+    const hazards = [1, 2, 3, 4, 5, 6].map((n) => hazard(n, filler))
+
+    const text = await getTemplateSourceText(ra(hazards))
+
+    expect(text.length).toBeLessThanOrEqual(24000)
+    expect(text).toContain('Actions 4 end')
+    expect(text).not.toContain('Hazard number 5')
+    expect(text.endsWith('end')).toBe(true)
+  })
+})

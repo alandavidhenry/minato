@@ -1,11 +1,11 @@
-// Creates the initial Tenant Admin login, using DEFAULT_ADMIN_EMAIL from
+// Creates the initial Owner admin login (role 'Platform Admin'), using DEFAULT_ADMIN_EMAIL from
 // .env.local. Safe to re-run — skips if a user with that email already
 // exists. This is the only account that can sign in before any other data
 // exists; `npm run db:seed` (prisma/seed.ts) seeds sample companies/
 // templates/assignments on top of it.
 //
 // Optional, for the Playwright suite: when E2E_REVIEWER_EMAIL and
-// E2E_REVIEWER_PASSWORD are both set, a second Tenant Admin is created with
+// E2E_REVIEWER_PASSWORD are both set, a second Owner admin is created with
 // canReviewTemplates enabled. The suite needs a reviewer who is not the
 // requesting admin, because nobody can approve their own template change.
 //
@@ -19,7 +19,7 @@ const { loadEnvLocal } = require('./load-env')
 
 loadEnvLocal()
 
-async function ensureTenantAdmin(
+async function ensureOwnerAdmin(
   client,
   { email, password, displayName, canReviewTemplates }
 ) {
@@ -41,7 +41,7 @@ async function ensureTenantAdmin(
     await client.query(
       `INSERT INTO "User" (id, email, "displayName", role, "canReviewTemplates", "updatedAt")
        VALUES ($1, $2, $3, $4, $5, now())`,
-      [userId, email, displayName, 'Tenant Admin', canReviewTemplates]
+      [userId, email, displayName, 'Platform Admin', canReviewTemplates]
     )
     await client.query(
       `INSERT INTO "Account" (id, "accountId", "providerId", "userId", password, "updatedAt")
@@ -88,14 +88,14 @@ async function main() {
   await client.connect()
 
   try {
-    await ensureTenantAdmin(client, {
+    await ensureOwnerAdmin(client, {
       email,
       password,
       displayName,
       canReviewTemplates: false
     })
     if (reviewerEmail) {
-      await ensureTenantAdmin(client, {
+      await ensureOwnerAdmin(client, {
         email: reviewerEmail,
         password: reviewerPassword,
         displayName: 'E2E Reviewer',

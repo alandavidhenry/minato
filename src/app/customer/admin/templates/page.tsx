@@ -89,7 +89,12 @@ export default function CompanyTemplatesPage() {
         templatesRes.json(),
         assignmentsRes.json()
       ])
-      setTemplates(templatesData.templates)
+      // Risk assessments have their own pages
+      setTemplates(
+        templatesData.templates.filter(
+          (t: Template) => t.sourceType !== 'risk-assessment'
+        )
+      )
       setAssignedTemplateIds(
         assignmentsData.assignments.map(
           (a: { templateId: string }) => a.templateId

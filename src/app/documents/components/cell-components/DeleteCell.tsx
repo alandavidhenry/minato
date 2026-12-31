@@ -3,6 +3,8 @@
 import { Trash2 } from 'lucide-react'
 import { useState } from 'react'
 
+import { useLibrary } from '@/app/documents/library-context'
+import { toRelativePath } from '@/app/documents/library-path'
 import { DeleteConfirmationModal } from '@/components/delete-confirmation-modal'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/use-toast'
@@ -22,6 +24,7 @@ export function DeleteCell({
   const { data: session } = useSession()
   const [isDeleting, setIsDeleting] = useState(false)
   const [showConfirmation, setShowConfirmation] = useState(false)
+  const { rootPath } = useLibrary()
 
   const handleDeleteClick = () => {
     if (!session || isDeleting) return
@@ -57,7 +60,7 @@ export function DeleteCell({
 
       toast({
         title: 'Document deleted',
-        description: `${name} has been deleted successfully.`,
+        description: `${toRelativePath(name, rootPath)} has been deleted successfully.`,
         duration: 3000
       })
 
@@ -103,6 +106,7 @@ export function DeleteCell({
           onConfirm={confirmDelete}
           onCancel={() => setShowConfirmation(false)}
           isDeleting={isDeleting}
+          rootPath={rootPath}
         />
       )}
     </>

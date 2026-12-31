@@ -33,11 +33,13 @@ const { mockPrisma, mockBcrypt } = vi.hoisted(() => {
     session: {
       deleteMany: vi.fn()
     },
+    passwordReset: { deleteMany: vi.fn() },
     user: {
       findUnique: vi.fn(),
       findMany: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
+      updateMany: vi.fn(),
       delete: vi.fn()
     },
     customerCompany: {
@@ -61,7 +63,7 @@ vi.mock('@/lib/assignments', () => ({
 // Helpers
 // ---------------------------------------------------------------------------
 
-const ADMIN_SESSION = { user: { roles: ['Tenant Admin'] } }
+const ADMIN_SESSION = { user: { id: 'owner_1', roles: ['Platform Admin'] } }
 const NON_ADMIN_SESSION = { user: { roles: ['Customer User'] } }
 
 const BASE_USER = {
@@ -239,6 +241,20 @@ describe('POST /api/admin/users/create', () => {
     expect((await res.json()).error).toMatch(/already exists/i)
   })
 
+  it('returns 400 for an unknown role and creates nothing', async () => {
+    mockGetServerSession.mockResolvedValue(ADMIN_SESSION)
+    const req = jsonRequest('http://localhost/api/admin/users/create', 'POST', {
+      displayName: 'Bob',
+      email: 'bob@example.com',
+      password: 'secret123',
+      role: 'Tenant Admin'
+    })
+    const res = await createUser(req)
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toBe('Invalid role')
+    expect(mockPrisma.user.create).not.toHaveBeenCalled()
+  })
+
   it('returns 200 with the new user on success', async () => {
     mockGetServerSession.mockResolvedValue(ADMIN_SESSION)
     mockPrisma.user.findUnique.mockResolvedValue(null)
@@ -301,6 +317,47 @@ describe('GET /api/admin/users/[id]', () => {
 // PATCH /api/admin/users/[id]
 // ---------------------------------------------------------------------------
 
+describe('disabling an account', () => {
+  const setEnabled = (id: string, accountEnabled: boolean) =>
+    updateUser(
+      jsonRequest(`/api/admin/users/${id}`, 'PATCH', { accountEnabled }),
+      params(id)
+    )
+  beforeEach(() => mockGetServerSession.mockResolvedValue(ADMIN_SESSION))
+
+  it('blocks the person and signs them out', async () => {
+    expect((await setEnabled('u1', false)).status).toBe(200)
+    expect(mockPrisma.user.update.mock.calls.at(-1)![0].data).toEqual({
+      deactivatedAt: expect.any(Date)
+    })
+    expect(mockPrisma.session.deleteMany).toHaveBeenCalledWith({
+      where: { userId: 'u1' }
+    })
+  })
+
+  it('refuses your own account', async () => {
+    expect((await setEnabled('owner_1', false)).status).toBe(400)
+    expect(mockPrisma.user.update).not.toHaveBeenCalled()
+  })
+
+  it('refuses the line manager of active kiosk workers', async () => {
+    mockPrisma.user.findMany.mockResolvedValue([{ displayName: 'Sam' }])
+    const res = await setEnabled('u1', false)
+    expect(res.status).toBe(409)
+    expect((await res.json()).error).toContain('Sam')
+  })
+
+  it('is shown in the list', async () => {
+    mockPrisma.user.findMany.mockResolvedValue([
+      { ...BASE_USER, deactivatedAt: new Date() }
+    ])
+    const res = await listUsers(
+      new NextRequest('http://localhost/api/admin/users')
+    )
+    expect((await res.json()).users[0].accountEnabled).toBe(false)
+  })
+})
+
 describe('PATCH /api/admin/users/[id]', () => {
   it('returns 403 when not admin', async () => {
     mockGetServerSession.mockResolvedValue(null)
@@ -323,6 +380,19 @@ describe('PATCH /api/admin/users/[id]', () => {
     )
     const res = await updateUser(req, params('ghost@example.com'))
     expect(res.status).toBe(404)
+  })
+
+  it('returns 400 for an unknown role on PATCH', async () => {
+    mockGetServerSession.mockResolvedValue(ADMIN_SESSION)
+    const req = jsonRequest(
+      'http://localhost/api/admin/users/user@example.com',
+      'PATCH',
+      { role: 'Tenant Admin' }
+    )
+    const res = await updateUser(req, params('user@example.com'))
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toBe('Invalid role')
+    expect(mockPrisma.user.update).not.toHaveBeenCalled()
   })
 
   it('returns 200 on success', async () => {
@@ -566,7 +636,7 @@ describe('POST /api/admin/users/[id]/role', () => {
     const req = jsonRequest(
       'http://localhost/api/admin/users/ghost@example.com/role',
       'POST',
-      { role: 'Tenant Staff' }
+      { role: 'Customer User' }
     )
     const res = await assignRole(req, params('ghost@example.com'))
     expect(res.status).toBe(404)
@@ -578,11 +648,40 @@ describe('POST /api/admin/users/[id]/role', () => {
     const req = jsonRequest(
       'http://localhost/api/admin/users/user@example.com/role',
       'POST',
-      { role: 'Tenant Staff' }
+      { role: 'Customer User' }
     )
     const res = await assignRole(req, params('user@example.com'))
     expect(res.status).toBe(200)
     expect((await res.json()).success).toBe(true)
+  })
+
+  it('returns 400 for a retired role name', async () => {
+    mockGetServerSession.mockResolvedValue(ADMIN_SESSION)
+    mockPrisma.user.findUnique.mockResolvedValue(BASE_USER)
+    const req = jsonRequest(
+      'http://localhost/api/admin/users/user@example.com/role',
+      'POST',
+      { role: 'Tenant Staff' }
+    )
+    const res = await assignRole(req, params('user@example.com'))
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toBe('Invalid role')
+    expect(mockPrisma.user.update).not.toHaveBeenCalled()
+  })
+
+  it('clears the company when assigning Platform Admin', async () => {
+    mockGetServerSession.mockResolvedValue(ADMIN_SESSION)
+    mockPrisma.user.findUnique.mockResolvedValue(BASE_USER)
+    const req = jsonRequest(
+      'http://localhost/api/admin/users/cuid_abc123/role',
+      'POST',
+      { role: 'Platform Admin', customerCompanyId: 'company_abc' }
+    )
+    const res = await assignRole(req, params('cuid_abc123'))
+    expect(res.status).toBe(200)
+    const updateCall = mockPrisma.user.update.mock.calls[0][0]
+    expect(updateCall.data.role).toBe('Platform Admin')
+    expect(updateCall.data.customerCompanyId).toBeNull()
   })
 
   it('passes customerCompanyId when assigning a customer role', async () => {

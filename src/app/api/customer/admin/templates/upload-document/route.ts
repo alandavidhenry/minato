@@ -5,26 +5,17 @@
 // created/updated, same as the main admin route.
 import { NextRequest, NextResponse } from 'next/server'
 
+import { requireCompany } from '@/lib/access'
 import { uploadSourceDocument } from '@/lib/document-upload'
 import { companyTemplateUploadPrefix } from '@/lib/file-access'
-import { getServerSession } from '@/lib/session'
 import { generateVersionId } from '@/lib/version-manager'
-import { UserRole } from '@/types/rbac'
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024 // 10MB
 
 export async function POST(request: NextRequest) {
-  const session = await getServerSession()
-  const roles = session?.user?.roles ?? []
-
-  if (!roles.includes(UserRole.CUSTOMER_ADMIN)) {
-    return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
-  }
-
-  const companyId = session?.user?.customerCompanyId
-  if (!companyId) {
-    return NextResponse.json({ error: 'No company assigned.' }, { status: 403 })
-  }
+  const access = await requireCompany('admin')
+  if (access.response) return access.response
+  const { companyId } = access
 
   try {
     const body = await request.formData()

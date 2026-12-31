@@ -21,6 +21,12 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
+import {
+  CUSTOMER_ROLES,
+  getRoleLabel,
+  isUserRole,
+  UserRole
+} from '@/types/rbac'
 
 interface Company {
   id: string
@@ -36,8 +42,6 @@ interface ChangeRoleDialogProps {
   readonly onOpenChange: (open: boolean) => void
   readonly onRoleChanged: () => void
 }
-
-const CUSTOMER_ROLES = ['Customer Admin', 'Customer User']
 
 export function ChangeRoleDialog({
   userId,
@@ -66,7 +70,8 @@ export function ChangeRoleDialog({
     }
   }, [open, currentRole, currentCustomerCompanyId])
 
-  const isCustomerRole = CUSTOMER_ROLES.includes(selectedRole)
+  const isCustomerRole =
+    isUserRole(selectedRole) && CUSTOMER_ROLES.includes(selectedRole)
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -143,7 +148,9 @@ export function ChangeRoleDialog({
           <div className='grid gap-4 py-4'>
             <div className='grid gap-2'>
               <Label htmlFor='currentRole'>Current Role</Label>
-              <div className='text-sm text-muted-foreground'>{currentRole}</div>
+              <div className='text-sm text-muted-foreground'>
+                {getRoleLabel(currentRole)}
+              </div>
             </div>
 
             <div className='grid gap-2'>
@@ -152,7 +159,8 @@ export function ChangeRoleDialog({
                 value={selectedRole}
                 onValueChange={(value) => {
                   setSelectedRole(value)
-                  if (!CUSTOMER_ROLES.includes(value)) setSelectedCompanyId('')
+                  if (!isUserRole(value) || !CUSTOMER_ROLES.includes(value))
+                    setSelectedCompanyId('')
                 }}
                 disabled={isLoading}
               >
@@ -160,11 +168,11 @@ export function ChangeRoleDialog({
                   <SelectValue placeholder='Select a role' />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value='Platform Admin'>Platform Admin</SelectItem>
-                  <SelectItem value='Tenant Admin'>Tenant Admin</SelectItem>
-                  <SelectItem value='Tenant Staff'>Tenant Staff</SelectItem>
-                  <SelectItem value='Customer Admin'>Customer Admin</SelectItem>
-                  <SelectItem value='Customer User'>Customer User</SelectItem>
+                  {Object.values(UserRole).map((role) => (
+                    <SelectItem key={role} value={role}>
+                      {getRoleLabel(role)}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
@@ -191,12 +199,10 @@ export function ChangeRoleDialog({
               </div>
             )}
 
-            {(selectedRole === 'Platform Admin' ||
-              selectedRole === 'Tenant Admin') && (
+            {selectedRole === UserRole.PLATFORM_ADMIN && (
               <div className='rounded-md border border-warning/30 bg-warning/10 p-3'>
                 <p className='text-sm text-warning'>
-                  Warning: This role has full access to manage users and
-                  settings.
+                  Warning: owner admins can reach every customer&apos;s data.
                 </p>
               </div>
             )}

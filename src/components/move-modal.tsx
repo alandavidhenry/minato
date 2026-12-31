@@ -5,6 +5,7 @@ import { Move } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState, useCallback } from 'react'
 
+import { companyMoveTargets, folderUrl } from '@/app/documents/library-path'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -30,6 +31,9 @@ interface MoveModalProps {
   name: string
   isFolder?: boolean
   path: string
+  basePath?: string
+  rootPath?: string
+  rootLabel?: string
 }
 
 interface FolderOption {
@@ -48,7 +52,10 @@ export function MoveModal({
   onOpenChange,
   name,
   isFolder = false,
-  path
+  path,
+  basePath = '/documents',
+  rootPath = '',
+  rootLabel = 'Root'
 }: MoveModalProps) {
   const { data: session } = useSession()
   const router = useRouter()
@@ -120,10 +127,11 @@ export function MoveModal({
 
       if (data.success && data.contents) {
         // Add root as an option with a non-empty value
-        const folderOptions: FolderOption[] = [{ path: 'root', label: 'Root' }]
-
-        // Extract folders from contents
-        const allFolders = getAllFolders(data.contents)
+        // A company library offers its own folder instead of the storage root
+        const [rootOption, ...allFolders] = rootPath
+          ? companyMoveTargets(data.contents, rootPath, rootLabel)
+          : [{ path: 'root', label: 'Root' }, ...getAllFolders(data.contents)]
+        const folderOptions: FolderOption[] = [rootOption]
 
         // Filter out the current folder and its children to prevent circular moves
         const filteredFolders = filterValidTargets(allFolders, path)
@@ -137,7 +145,7 @@ export function MoveModal({
     } finally {
       setIsLoading(false)
     }
-  }, [path, getAllFolders, filterValidTargets])
+  }, [path, rootPath, rootLabel, getAllFolders, filterValidTargets])
 
   // Effect when dialog opens
   useEffect(() => {
@@ -230,11 +238,7 @@ export function MoveModal({
       onOpenChange(false)
 
       // Navigate to the target folder
-      router.push(
-        actualTargetFolder
-          ? `/documents?path=${encodeURIComponent(actualTargetFolder)}`
-          : '/documents'
-      )
+      router.push(folderUrl(actualTargetFolder, basePath, rootPath))
       router.refresh()
     } catch (error) {
       // Silent error handling - just set the error message without console.error

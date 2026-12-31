@@ -2,7 +2,7 @@
 import { BlobServiceClient } from '@azure/storage-blob'
 import { NextResponse } from 'next/server'
 
-import { canAccessPath } from '@/lib/file-access'
+import { requireOwner } from '@/lib/access'
 import { getServerSession } from '@/lib/session'
 import { parseFileName } from '@/lib/version-manager'
 
@@ -13,7 +13,9 @@ export async function GET() {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
-  if (!canAccessPath(session.user, '', 'read')) {
+  // The whole library: owner admins only
+  const owner = await requireOwner()
+  if (owner.response) {
     return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
   }
 

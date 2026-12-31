@@ -12,6 +12,7 @@ import {
 import { Trash2 } from 'lucide-react'
 import { useState } from 'react'
 
+import { useLibrary } from '@/app/documents/library-context'
 import { documentTableFeatures } from '@/app/documents/table-features'
 import { DeleteConfirmationModal } from '@/components/delete-confirmation-modal'
 import { EmptyState } from '@/components/empty-state'
@@ -33,13 +34,17 @@ interface DataTableProps<TData extends RowData> {
   readonly columns: ColumnDef<typeof documentTableFeatures, TData>[]
   readonly data: TData[]
   readonly readOnly?: boolean
+  // False keeps the row actions but offers no selection or bulk delete
+  readonly selectable?: boolean
 }
 
 export function DataTable<TData extends RowData>({
   columns,
   data,
-  readOnly = false
+  readOnly = false,
+  selectable = true
 }: DataTableProps<TData>) {
+  const { rootPath } = useLibrary()
   const { data: session } = useSession()
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({})
   const [showDeleteConfirmation, setShowDeleteConfirmation] = useState(false)
@@ -52,13 +57,15 @@ export function DataTable<TData extends RowData>({
 
   const visibleColumns = readOnly
     ? columns.filter((c) => c.id !== 'select' && c.id !== 'actions')
-    : columns
+    : columns.filter((c) => selectable || c.id !== 'select')
 
   // Get the table instance
   const table = useTable({
     features: documentTableFeatures,
     data,
     columns: visibleColumns,
+    enableRowSelection: (row) =>
+      !(row.original as { readOnly?: boolean }).readOnly,
     onRowSelectionChange: setRowSelection,
     onSortingChange: setSorting,
     state: {
@@ -245,8 +252,8 @@ export function DataTable<TData extends RowData>({
                     data-state={row.getIsSelected() && 'selected'}
                   >
                     <div className='flex items-center justify-between'>
-                      <div className='flex items-center gap-2'>
-                        {!readOnly && (
+                      <div className='flex min-w-0 items-center gap-2 break-all'>
+                        {!readOnly && selectable && row.getCanSelect() && (
                           <Checkbox
                             checked={row.getIsSelected()}
                             onCheckedChange={(value) =>
@@ -283,7 +290,7 @@ export function DataTable<TData extends RowData>({
                       )}
                     </div>
 
-                    <div className='flex justify-between items-center'>
+                    <div className='flex flex-wrap items-center justify-between gap-2'>
                       {/* Version info */}
                       <div>
                         {versionCell &&
@@ -321,6 +328,7 @@ export function DataTable<TData extends RowData>({
           onConfirm={confirmBulkDelete}
           onCancel={() => setShowDeleteConfirmation(false)}
           isDeleting={isDeleting}
+          rootPath={rootPath}
         />
       )}
     </div>

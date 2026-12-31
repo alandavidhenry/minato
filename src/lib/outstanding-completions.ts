@@ -38,6 +38,8 @@ export async function getOutstandingCompletions(): Promise<
 
     const [assignments, companyUserCounts] = await Promise.all([
       prisma.assignment.findMany({
+        // Nobody expects a signature from someone who has left
+        where: { OR: [{ userId: null }, { user: { deactivatedAt: null } }] },
         include: {
           template: { select: { id: true, title: true } },
           customerCompany: { select: { id: true, name: true } },
@@ -47,7 +49,7 @@ export async function getOutstandingCompletions(): Promise<
       }),
       prisma.user.groupBy({
         by: ['customerCompanyId'],
-        where: { customerCompanyId: { not: null } },
+        where: { customerCompanyId: { not: null }, deactivatedAt: null },
         _count: { id: true }
       })
     ])

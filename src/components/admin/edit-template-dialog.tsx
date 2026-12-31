@@ -15,7 +15,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy
 } from '@dnd-kit/sortable'
-import { Loader2, Plus, Sparkles, Trash2, Upload } from 'lucide-react'
+import { Loader2, Plus, Trash2, Upload } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
 import {
@@ -25,6 +25,7 @@ import {
 import { SortableFieldCard } from '@/components/admin/form-builder/sortable-field-card'
 import { StarterTemplatePicker } from '@/components/admin/form-builder/starter-template-picker'
 import { PublishVersionDialog } from '@/components/admin/publish-version-dialog'
+import { ComprehensionQuestionsEditor } from '@/components/risk-assessment/comprehension-questions-editor'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -355,60 +356,6 @@ export function EditTemplateDialog({
     } finally {
       setIsGeneratingQuestions(false)
     }
-  }
-
-  function addQuestion() {
-    setQuestions((prev) => [
-      ...prev,
-      { id: generateId(), question: '', options: ['', ''], answer: '' }
-    ])
-  }
-
-  function addOption(questionId: string) {
-    setQuestions((prev) =>
-      prev.map((q) =>
-        q.id === questionId ? { ...q, options: [...q.options, ''] } : q
-      )
-    )
-  }
-
-  function updateOption(
-    questionId: string,
-    optionIndex: number,
-    value: string
-  ) {
-    setQuestions((prev) =>
-      prev.map((q) => {
-        if (q.id !== questionId) return q
-        const updatedOptions = q.options.map((o, i) =>
-          i === optionIndex ? value : o
-        )
-        // If the previously-correct option text was changed, update answer too
-        const answer = q.answer === q.options[optionIndex] ? value : q.answer
-        return { ...q, options: updatedOptions, answer }
-      })
-    )
-  }
-
-  function removeOption(questionId: string, optionIndex: number) {
-    setQuestions((prev) =>
-      prev.map((q) => {
-        if (q.id !== questionId) return q
-        const updatedOptions = q.options.filter((_, i) => i !== optionIndex)
-        const answer = q.answer === q.options[optionIndex] ? '' : q.answer
-        return { ...q, options: updatedOptions, answer }
-      })
-    )
-  }
-
-  function removeQuestion(id: string) {
-    setQuestions((prev) => prev.filter((q) => q.id !== id))
-  }
-
-  function updateQuestion(id: string, changes: Partial<ComprehensionQuestion>) {
-    setQuestions((prev) =>
-      prev.map((q) => (q.id === id ? { ...q, ...changes } : q))
-    )
   }
 
   function validateForm(): boolean {
@@ -1005,143 +952,13 @@ export function EditTemplateDialog({
 
             <Separator />
 
-            <div className='grid gap-3'>
-              <div className='flex items-center justify-between'>
-                <div>
-                  <Label>Comprehension Questions</Label>
-                  <p className='text-xs text-muted-foreground mt-0.5'>
-                    Customers must answer these correctly before signing.
-                  </p>
-                </div>
-                <div className='flex items-center gap-2'>
-                  <Button
-                    type='button'
-                    variant='outline'
-                    size='sm'
-                    onClick={handleGenerateQuestions}
-                    disabled={isLoading || isGeneratingQuestions}
-                  >
-                    {isGeneratingQuestions ? (
-                      <Loader2 className='mr-1 h-3 w-3 animate-spin' />
-                    ) : (
-                      <Sparkles className='mr-1 h-3 w-3' />
-                    )}
-                    Generate with AI
-                  </Button>
-                  <Button
-                    type='button'
-                    variant='outline'
-                    size='sm'
-                    onClick={addQuestion}
-                    disabled={isLoading}
-                  >
-                    <Plus className='mr-1 h-3 w-3' />
-                    Add Question
-                  </Button>
-                </div>
-              </div>
-
-              {questions.length === 0 && (
-                <p className='text-sm text-muted-foreground'>
-                  No comprehension questions. Add questions customers must
-                  answer correctly before they can sign off.
-                </p>
-              )}
-
-              {questions.map((q, index) => (
-                <div key={q.id} className='rounded-md border p-3 grid gap-3'>
-                  <div className='flex items-center justify-between'>
-                    <span className='text-sm font-medium text-muted-foreground'>
-                      Question {index + 1}
-                    </span>
-                    <Button
-                      type='button'
-                      variant='ghost'
-                      size='sm'
-                      onClick={() => removeQuestion(q.id)}
-                      disabled={isLoading}
-                    >
-                      <Trash2 className='h-3 w-3' />
-                    </Button>
-                  </div>
-
-                  <div className='grid gap-2'>
-                    <Label htmlFor={`question-${q.id}`}>Question</Label>
-                    <Input
-                      id={`question-${q.id}`}
-                      value={q.question}
-                      onChange={(e) =>
-                        updateQuestion(q.id, { question: e.target.value })
-                      }
-                      placeholder='e.g. What should you do if you discover a fire?'
-                      disabled={isLoading}
-                    />
-                  </div>
-
-                  <div className='grid gap-2'>
-                    <div className='flex items-center justify-between'>
-                      <Label>
-                        Answer Options{' '}
-                        <span className='text-muted-foreground font-normal'>
-                          — select the correct one
-                        </span>
-                      </Label>
-                      <Button
-                        type='button'
-                        variant='ghost'
-                        size='sm'
-                        onClick={() => addOption(q.id)}
-                        disabled={isLoading}
-                      >
-                        <Plus className='mr-1 h-3 w-3' />
-                        Add Option
-                      </Button>
-                    </div>
-                    <RadioGroup
-                      value={q.answer}
-                      onValueChange={(value) =>
-                        updateQuestion(q.id, { answer: value })
-                      }
-                      disabled={isLoading}
-                    >
-                      {q.options.map((option, optIdx) => (
-                        <div key={optIdx} className='flex items-center gap-2'>
-                          <RadioGroupItem
-                            value={option}
-                            id={`opt-${q.id}-${optIdx}`}
-                            disabled={!option.trim() || isLoading}
-                          />
-                          <Input
-                            value={option}
-                            onChange={(e) =>
-                              updateOption(q.id, optIdx, e.target.value)
-                            }
-                            placeholder={`Option ${optIdx + 1}`}
-                            disabled={isLoading}
-                            className='flex-1 h-8 text-sm'
-                          />
-                          {q.options.length > 2 && (
-                            <Button
-                              type='button'
-                              variant='ghost'
-                              size='sm'
-                              onClick={() => removeOption(q.id, optIdx)}
-                              disabled={isLoading}
-                            >
-                              <Trash2 className='h-3 w-3' />
-                            </Button>
-                          )}
-                        </div>
-                      ))}
-                    </RadioGroup>
-                    <p className='text-xs text-muted-foreground'>
-                      The selected option is the correct answer — not shown to
-                      customers.
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
+            <ComprehensionQuestionsEditor
+              questions={questions}
+              onChange={setQuestions}
+              onGenerate={handleGenerateQuestions}
+              generating={isGeneratingQuestions}
+              disabled={isLoading}
+            />
           </div>
 
           <DialogFooter className='flex-col gap-2 sm:flex-row'>

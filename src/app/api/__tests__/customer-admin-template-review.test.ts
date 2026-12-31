@@ -13,6 +13,11 @@ vi.mock('@/lib/document-templates', () => ({
   getDocumentTemplateById: mockGetById
 }))
 
+const { mockGetRa } = vi.hoisted(() => ({ mockGetRa: vi.fn() }))
+vi.mock('@/lib/company-risk-assessments', () => ({
+  getCompanyRiskAssessment: mockGetRa
+}))
+
 const { mockMarkReviewed } = vi.hoisted(() => ({ mockMarkReviewed: vi.fn() }))
 vi.mock('@/lib/template-reviews', () => ({
   markTemplateReviewed: mockMarkReviewed
@@ -76,6 +81,44 @@ describe('POST /api/customer/admin/templates/[id]/review', () => {
       reviewedBy: 'ca_1',
       note: 'fine'
     })
+  })
+
+  const RA = {
+    id: 't1',
+    ownerCompanyId: 'co_1',
+    sourceType: 'risk-assessment'
+  }
+  const APPROVER = {
+    user: {
+      id: 'u1',
+      roles: ['Customer User'],
+      customerCompanyId: 'co_1',
+      companyPermissions: ['ra:approve']
+    }
+  }
+
+  it('lets someone with ra:approve review a completed RA', async () => {
+    mockGetServerSession.mockResolvedValue(APPROVER)
+    mockGetById.mockResolvedValue(RA)
+    mockGetRa.mockResolvedValue({ status: 'completed' })
+    mockMarkReviewed.mockResolvedValue({ template: { id: 't1' }, review: {} })
+    expect((await reviewTemplate(postRequest(), params)).status).toBe(200)
+    expect(mockGetRa).toHaveBeenCalledWith('t1', 'co_1')
+  })
+
+  it.each(['draft', 'changed'])('refuses a %s RA', async (status) => {
+    mockGetServerSession.mockResolvedValue(SESSION)
+    mockGetById.mockResolvedValue(RA)
+    mockGetRa.mockResolvedValue({ status })
+    expect((await reviewTemplate(postRequest(), params)).status).toBe(409)
+    expect(mockMarkReviewed).not.toHaveBeenCalled()
+  })
+
+  it('does not let ra:approve review other templates', async () => {
+    mockGetServerSession.mockResolvedValue(APPROVER)
+    mockGetById.mockResolvedValue({ ...RA, sourceType: 'form' })
+    expect((await reviewTemplate(postRequest(), params)).status).toBe(403)
+    expect(mockMarkReviewed).not.toHaveBeenCalled()
   })
 
   it('returns 500 when recording throws', async () => {

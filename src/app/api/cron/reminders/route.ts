@@ -6,9 +6,29 @@ import {
   sendTemplateReviewReminder
 } from '@/lib/email'
 import prisma from '@/lib/prisma'
+import { deleteExpiredRateLimits } from '@/lib/rate-limit'
 import { getAssignmentsNeedingReminders } from '@/lib/reminders'
 import { renewExpiringCompletions } from '@/lib/renewals'
-import { getTemplatesNeedingReviewReminders } from '@/lib/template-reviews'
+import { deleteAbandonedSignUps } from '@/lib/sign-up'
+import {
+  getTemplatesNeedingReviewReminders,
+  type ReviewReminderTarget
+} from '@/lib/template-reviews'
+
+// A suspended company hears nothing about its own templates
+async function withoutSuspendedCompanies(targets: ReviewReminderTarget[]) {
+  const ids = targets
+    .filter((t) => t.isCompanyTemplate)
+    .map((t) => t.templateId)
+  if (ids.length === 0) return targets
+
+  const paused = await prisma.documentTemplate.findMany({
+    where: { id: { in: ids }, ownerCompany: { status: 'suspended' } },
+    select: { id: true }
+  })
+  const pausedIds = new Set(paused.map((t) => t.id))
+  return targets.filter((t) => !pausedIds.has(t.templateId))
+}
 
 export async function GET(request: NextRequest) {
   const secret = process.env.CRON_SECRET
@@ -56,7 +76,9 @@ export async function GET(request: NextRequest) {
       })
     }
 
-    const reviewTargets = await getTemplatesNeedingReviewReminders(new Date())
+    const reviewTargets = await withoutSuspendedCompanies(
+      await getTemplatesNeedingReviewReminders(new Date())
+    )
     await Promise.all(
       reviewTargets.map((t) =>
         sendTemplateReviewReminder(
@@ -64,7 +86,7 @@ export async function GET(request: NextRequest) {
           t.templateTitle,
           t.reviewDueAt,
           process.env.BETTER_AUTH_URL ?? '',
-          t.isCompanyTemplate
+          t.reviewPath
         )
       )
     )
@@ -76,11 +98,15 @@ export async function GET(request: NextRequest) {
       })
     }
 
+    await deleteExpiredRateLimits()
+    const signUpsRemoved = await deleteAbandonedSignUps()
+
     const sent = targets.reduce((sum, t) => sum + t.recipients.length, 0)
     return NextResponse.json({
       sent,
       renewed: renewals.length,
-      reviewReminders: reviewTargets.length
+      reviewReminders: reviewTargets.length,
+      signUpsRemoved
     })
   } catch (error) {
     console.error('Reminder cron error:', error)

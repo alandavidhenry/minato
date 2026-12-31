@@ -26,7 +26,8 @@ const { mockPrisma } = vi.hoisted(() => ({
       delete: vi.fn()
     },
     user: {
-      findMany: vi.fn()
+      findMany: vi.fn(),
+      findUnique: vi.fn()
     }
   }
 }))
@@ -224,6 +225,35 @@ describe('getAssignmentWithTemplate', () => {
       'templates/template_123/source.pdf'
     )
     expect(result?.template.sourceDocFileName).toBe('Fire Safety Policy.docx')
+  })
+})
+
+describe('getAssignmentWithTemplate for a risk assessment', () => {
+  const content = {
+    processOrActivity: 'Loading',
+    notices: [],
+    hazards: [],
+    assessment: { assessedById: 'u1', assessedByName: 'Sam', assessedAt: 'x' }
+  }
+
+  it('returns the content, version and review date without answers', async () => {
+    mockPrisma.assignment.findUnique.mockResolvedValue({
+      ...BASE_ASSIGNMENT,
+      template: {
+        sourceType: 'risk-assessment',
+        questions: [{ id: 'q', question: 'Q', options: ['A'], answer: 'A' }],
+        riskAssessment: content,
+        version: 2,
+        reviewDueAt: new Date('2028-01-01T00:00:00.000Z')
+      }
+    })
+
+    const result = await getAssignmentWithTemplate('assignment_123')
+
+    expect(result?.template.riskAssessment).toEqual(content)
+    expect(result?.template.version).toBe(2)
+    expect(result?.template.reviewDueAt).toBe('2028-01-01T00:00:00.000Z')
+    expect(result?.template.questions?.[0]).not.toHaveProperty('answer')
   })
 })
 
@@ -959,6 +989,32 @@ describe('recurring sign-offs', () => {
 
     expect(mockPrisma.assignment.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ recurrenceMonths: 6 })
+    })
+  })
+})
+
+describe('deactivated users', () => {
+  it('are not enrolled', async () => {
+    mockPrisma.assignment.findMany.mockResolvedValue([
+      { ...BASE_ASSIGNMENT, autoEnroll: true }
+    ])
+    mockPrisma.user.findUnique.mockResolvedValue({ deactivatedAt: new Date() })
+    mockPrisma.assignment.create.mockClear()
+    expect(
+      await enrollUserInMatchingAssignments('user_123', 'company_123', null)
+    ).toEqual([])
+    expect(mockPrisma.assignment.create).not.toHaveBeenCalled()
+  })
+
+  it('are left out when a company assignment enrols everyone', async () => {
+    mockPrisma.user.findMany.mockResolvedValue([])
+    await enrollMatchingUsersForAssignment({
+      ...ASSIGNMENT_DATA,
+      autoEnroll: true
+    })
+    expect(mockPrisma.user.findMany.mock.lastCall?.[0].where).toEqual({
+      customerCompanyId: 'company_123',
+      deactivatedAt: null
     })
   })
 })

@@ -75,7 +75,8 @@ export function UserActionsDropdown({
       })
 
       if (!response.ok) {
-        throw new Error('Failed to update user status')
+        const { error } = await response.json().catch(() => ({}))
+        throw new Error(error || 'Failed to update user status')
       }
 
       toast({

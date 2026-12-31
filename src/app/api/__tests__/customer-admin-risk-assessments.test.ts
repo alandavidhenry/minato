@@ -8,18 +8,19 @@ const { mockGetServerSession } = vi.hoisted(() => ({
 }))
 vi.mock('@/lib/session', () => ({ getServerSession: mockGetServerSession }))
 
-const { mockGetAllTemplates, mockGetByOwnerCompany, mockGetById, mockCreate } =
-  vi.hoisted(() => ({
-    mockGetAllTemplates: vi.fn(),
-    mockGetByOwnerCompany: vi.fn(),
-    mockGetById: vi.fn(),
-    mockCreate: vi.fn()
-  }))
+const { mockListOwn, mockGetById, mockCreate, mockCopies } = vi.hoisted(() => ({
+  mockCopies: vi.fn(),
+  mockListOwn: vi.fn(),
+  mockGetById: vi.fn(),
+  mockCreate: vi.fn()
+}))
 vi.mock('@/lib/document-templates', () => ({
-  getAllDocumentTemplates: mockGetAllTemplates,
-  getDocumentTemplatesByOwnerCompany: mockGetByOwnerCompany,
   getDocumentTemplateById: mockGetById,
   createDocumentTemplate: mockCreate
+}))
+vi.mock('@/lib/company-risk-assessments', () => ({
+  listCompanyRiskAssessments: mockListOwn,
+  countLibraryCopies: mockCopies
 }))
 
 const { mockGetCompany } = vi.hoisted(() => ({ mockGetCompany: vi.fn() }))
@@ -95,20 +96,9 @@ function post(body: unknown) {
 beforeEach(() => {
   vi.clearAllMocks()
   mockGetServerSession.mockResolvedValue(CUSTOMER_ADMIN)
-  mockGetAllTemplates.mockResolvedValue([
-    LIBRARY_RA,
-    FORM_LIBRARY,
-    PENDING_LIBRARY_RA
-  ])
-  mockGetByOwnerCompany.mockResolvedValue([
-    {
-      id: 'copy_1',
-      sourceType: 'risk-assessment',
-      ownerCompanyId: 'company_1'
-    },
-    { id: 'form_2', sourceType: 'form', ownerCompanyId: 'company_1' }
-  ])
+  mockListOwn.mockResolvedValue([{ id: 'copy_1' }])
   mockGetCompany.mockResolvedValue({ id: 'company_1', name: 'Tasty Foods Ltd' })
+  mockCopies.mockResolvedValue(0)
 })
 
 describe('GET /api/customer/admin/risk-assessments', () => {
@@ -118,19 +108,12 @@ describe('GET /api/customer/admin/risk-assessments', () => {
     expect(res.status).toBe(403)
   })
 
-  it('lists only approved library risk assessments', async () => {
-    const res = await GET()
-    const body = await res.json()
-
-    expect(res.status).toBe(200)
-    expect(body.library.map((t: { id: string }) => t.id)).toEqual(['RA762'])
-  })
-
   it('lists only this company’s risk assessments as copies', async () => {
     const res = await GET()
     const body = await res.json()
 
-    expect(mockGetByOwnerCompany).toHaveBeenCalledWith('company_1')
+    expect(res.status).toBe(200)
+    expect(mockListOwn).toHaveBeenCalledWith('company_1')
     expect(body.copies.map((t: { id: string }) => t.id)).toEqual(['copy_1'])
   })
 })
@@ -172,13 +155,14 @@ describe('POST /api/customer/admin/risk-assessments', () => {
     const body = await res.json()
 
     expect(res.status).toBe(200)
-    expect(body.template.id).toBe('copy_new')
+    expect(body.id).toBe('copy_new')
     expect(mockCreate).toHaveBeenCalledWith(
       expect.objectContaining({
         title: 'Work Experience',
         ownerCompanyId: 'company_1',
         category: 'Risk Assessment',
         sourceType: 'risk-assessment',
+        copiedFromId: 'RA762',
         reviewOwnerId: 'user_1',
         reviewPeriodMonths: 24,
         riskAssessment: expect.objectContaining({
@@ -192,6 +176,50 @@ describe('POST /api/customer/admin/risk-assessments', () => {
               residualRating: null
             })
           ]
+        })
+      })
+    )
+  })
+
+  it.each([
+    ['trial', 9, 200],
+    ['trial', 10, 403],
+    ['full', 500, 200]
+  ])('on %s with %i library copies answers %i', async (plan, held, status) => {
+    mockGetServerSession.mockResolvedValue(CUSTOMER_ADMIN)
+    mockGetCompany.mockResolvedValue({ name: 'Acme', plan })
+    mockGetById.mockResolvedValue(LIBRARY_RA)
+    mockCreate.mockResolvedValue({ id: 'new' })
+    mockCopies.mockResolvedValue(held)
+    expect((await POST(post({ libraryId: 'RA762' }))).status).toBe(status)
+    expect(mockCreate).toHaveBeenCalledTimes(status === 200 ? 1 : 0)
+  })
+
+  it('starts a blank draft at the library limit', async () => {
+    mockGetServerSession.mockResolvedValue(CUSTOMER_ADMIN)
+    mockGetCompany.mockResolvedValue({ name: 'Acme', plan: 'trial' })
+    mockCreate.mockResolvedValue({ id: 'new' })
+    mockCopies.mockResolvedValue(10)
+    expect((await POST(post({ title: 'Ours' }))).status).toBe(200)
+  })
+
+  it('starts a blank draft from a title', async () => {
+    mockCreate.mockResolvedValue({ id: 'blank_new' })
+
+    const res = await POST(post({ title: '  Loading bay  ' }))
+
+    expect(await res.json()).toEqual({ id: 'blank_new' })
+    expect(mockCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Loading bay',
+        ownerCompanyId: 'company_1',
+        sourceType: 'risk-assessment',
+        reviewPeriodMonths: 12,
+        riskAssessment: expect.objectContaining({
+          processOrActivity: 'Loading bay',
+          companyName: 'Tasty Foods Ltd',
+          hazards: [],
+          assessment: null
         })
       })
     )

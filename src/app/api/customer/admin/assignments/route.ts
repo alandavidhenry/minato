@@ -1,30 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server'
 
+import { requireCompany } from '@/lib/access'
 import {
   createAssignment,
   enrollMatchingUsersForAssignment,
   getAssignmentByTemplateAndCompany,
   getAssignmentsForCompany
 } from '@/lib/assignments'
+import { getAssignmentBlock } from '@/lib/company-risk-assessments'
+import { getAssignableTemplate } from '@/lib/company-template-access'
 import { isValidRecurrenceMonths } from '@/lib/completion-validity'
-import { getDocumentTemplateById } from '@/lib/document-templates'
 import { sendAssignmentNotification } from '@/lib/email'
-import { getServerSession } from '@/lib/session'
 import { getUsersByCompany, resolveEmailRecipients } from '@/lib/user-database'
-import { UserRole } from '@/types/rbac'
 
 export async function GET() {
-  const session = await getServerSession()
-  const roles = session?.user?.roles ?? []
-
-  if (!roles.includes(UserRole.CUSTOMER_ADMIN)) {
-    return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
-  }
-
-  const companyId = session?.user?.customerCompanyId
-  if (!companyId) {
-    return NextResponse.json({ error: 'No company assigned.' }, { status: 403 })
-  }
+  const access = await requireCompany('completions:view')
+  if (access.response) return access.response
+  const { companyId } = access
 
   try {
     const assignments = await getAssignmentsForCompany(companyId)
@@ -39,17 +31,9 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
-  const session = await getServerSession()
-  const roles = session?.user?.roles ?? []
-
-  if (!roles.includes(UserRole.CUSTOMER_ADMIN)) {
-    return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
-  }
-
-  const companyId = session?.user?.customerCompanyId
-  if (!companyId) {
-    return NextResponse.json({ error: 'No company assigned.' }, { status: 403 })
-  }
+  const access = await requireCompany('ra:approve')
+  if (access.response) return access.response
+  const { companyId } = access
 
   try {
     const body = await request.json()
@@ -85,10 +69,14 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Company admins may only assign templates their own company created
-    const template = await getDocumentTemplateById(templateId)
-    if (!template || template.ownerCompanyId !== companyId) {
+    // Only templates the company created
+    const template = await getAssignableTemplate(templateId, access)
+    if (!template) {
       return NextResponse.json({ error: 'Template not found' }, { status: 400 })
+    }
+    const block = getAssignmentBlock(template)
+    if (block) {
+      return NextResponse.json({ error: block }, { status: 409 })
     }
     const currentVersion = template.version
 

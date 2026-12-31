@@ -26,14 +26,14 @@ describe('proxy', () => {
     expect(res.headers.get('location')).toContain('/auth/signin')
   })
 
-  it('allows staff roles to access /documents', async () => {
-    mockGetSession.mockResolvedValueOnce(sessionWithRole('Tenant Staff'))
+  it('allows platform admins to access /documents', async () => {
+    mockGetSession.mockResolvedValueOnce(sessionWithRole('Platform Admin'))
     const res = await proxy(makeRequest('/documents'))
     expect(res.status).toBe(200)
   })
 
-  it('allows staff roles to access /scan', async () => {
-    mockGetSession.mockResolvedValueOnce(sessionWithRole('Tenant Admin'))
+  it('allows platform admins to access /scan', async () => {
+    mockGetSession.mockResolvedValueOnce(sessionWithRole('Platform Admin'))
     const res = await proxy(makeRequest('/scan'))
     expect(res.status).toBe(200)
   })

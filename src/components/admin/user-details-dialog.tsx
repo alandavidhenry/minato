@@ -22,6 +22,7 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
+import { CUSTOMER_ROLES, getRoleLabel, isUserRole } from '@/types/rbac'
 
 interface User {
   id: string
@@ -49,8 +50,6 @@ interface UserDetailsDialogProps {
   readonly onUserUpdated: () => void
 }
 
-const CUSTOMER_ROLES = ['Customer Admin', 'Customer User']
-
 export function UserDetailsDialog({
   user,
   open,
@@ -67,7 +66,8 @@ export function UserDetailsDialog({
     dateOfBirth: user.dateOfBirth ?? ''
   })
 
-  const isCustomerRole = CUSTOMER_ROLES.includes(user.role)
+  const isCustomerRole =
+    isUserRole(user.role) && CUSTOMER_ROLES.includes(user.role)
   const isNoEmailUser = !user.email && isCustomerRole
 
   useEffect(() => {
@@ -267,7 +267,7 @@ export function UserDetailsDialog({
 
               <div>
                 <Label className='text-muted-foreground'>Role</Label>
-                <p className='text-sm mt-1'>{user.role}</p>
+                <p className='text-sm mt-1'>{getRoleLabel(user.role)}</p>
               </div>
             </div>
 

@@ -197,6 +197,14 @@ npm run test:coverage     # Generate coverage report (output in coverage/)
 
 All tests run in CI on every PR and release — no Azure credentials or running services are needed.
 
+### Roles
+
+There are three roles. The stored values are `Platform Admin`, `Customer Admin` and `Customer User` (see `src/types/rbac.ts`), shown to people as:
+
+- **Owner admin** (`Platform Admin`): the Minato team. Can reach every customer's data and open any customer to help them.
+- **Customer admin** (`Customer Admin`): full control of their own company, its users and files.
+- **Customer user** (`Customer User`): reads and signs assigned documents, plus whatever their customer admin allows (company permissions, set as tick boxes).
+
 ### End-to-end tests (Playwright)
 
 `e2e/` covers the core user journeys against a real running app — sign-in (valid/invalid credentials, unauthenticated redirects), the Admin portal (dashboard KPIs, sidebar navigation, company list), template creation and version publishing, assignment creation, the full customer sign-off flow (form fields, comprehension question, declaration, signature, password re-entry), Customer/Customer Admin landing pages, and the public kiosk sign-off page. Unlike the Vitest suite, these need `npm run docker:up` (Postgres, Azurite, Gotenberg), a migrated + seeded database, and the app running.
@@ -205,14 +213,14 @@ All tests run in CI on every PR and release — no Azure credentials or running 
 npm run docker:up
 npx prisma migrate deploy
 node scripts/create-storage-container.js
-node scripts/seed-admin.js <password> "Your Name"   # tenant admin — see .env.local's DEFAULT_ADMIN_EMAIL
+node scripts/seed-admin.js <password> "Your Name"   # owner admin — see .env.local's DEFAULT_ADMIN_EMAIL
 npm run db:seed                                     # sample companies/templates/assignments
 npm run dev                                         # or: npm run build && npm run start
 
 E2E_ADMIN_EMAIL=<your_admin_email> E2E_ADMIN_PASSWORD=<password> npm run test:e2e
 ```
 
-The suite also needs a second Tenant Admin to approve template changes, because nobody can approve their own request. Set `E2E_REVIEWER_EMAIL` and `E2E_REVIEWER_PASSWORD` when you run `node scripts/seed-admin.js`; that account is created with template-review rights. The production reset workflow doesn't set them, so no reviewer is created there.
+The suite also needs a second Owner admin to approve template changes, because nobody can approve their own request. Set `E2E_REVIEWER_EMAIL` and `E2E_REVIEWER_PASSWORD` when you run `node scripts/seed-admin.js`; that account is created with template-review rights. The production reset workflow doesn't set them, so no reviewer is created there.
 
 The Customer Admin/User accounts (`E2E_CUSTOMER_ADMIN_EMAIL`/`E2E_CUSTOMER_USER_EMAIL`/`E2E_CUSTOMER_PASSWORD`) default to `prisma/seed.ts`'s deterministic seed values, so they only need overriding if you seeded with a custom `SEED_PASSWORD`. See `e2e/credentials.ts` for the full list of env vars.
 

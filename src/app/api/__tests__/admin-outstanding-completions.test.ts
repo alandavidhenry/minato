@@ -22,8 +22,8 @@ vi.mock('@/lib/outstanding-completions', () => ({
 // Helpers
 // ---------------------------------------------------------------------------
 
-const ADMIN_SESSION = { user: { roles: ['Tenant Admin'] } }
-const STAFF_SESSION = { user: { roles: ['Tenant Staff'] } }
+const ADMIN_SESSION = { user: { roles: ['Platform Admin'] } }
+const STAFF_SESSION = { user: { roles: ['Customer User'] } }
 const NON_ADMIN_SESSION = { user: { roles: ['Customer User'] } }
 
 const BASE_ROW = {
@@ -64,7 +64,7 @@ describe('GET /api/admin/completions/outstanding', () => {
     expect(res.status).toBe(403)
   })
 
-  it('returns 403 for Tenant Staff (admin-only feature)', async () => {
+  it('returns 403 for customer users', async () => {
     mockGetServerSession.mockResolvedValue(STAFF_SESSION)
     const res = await getOutstandingCompletions()
     expect(res.status).toBe(403)

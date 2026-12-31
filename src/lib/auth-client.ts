@@ -4,6 +4,10 @@ import { inferAdditionalFields } from 'better-auth/client/plugins'
 import { createAuthClient } from 'better-auth/react'
 
 import type { Auth } from '@/lib/auth'
+import {
+  normaliseCompanyPermissions,
+  type CompanyPermission
+} from '@/types/company-permissions'
 import type { UserRole } from '@/types/rbac'
 
 export const authClient = createAuthClient({
@@ -18,6 +22,7 @@ export interface ClientSession {
     roles: UserRole[]
     customerCompanyId: string | null
     jobRole: string | null
+    companyPermissions: CompanyPermission[]
   }
 }
 
@@ -35,7 +40,10 @@ export function useSession() {
           email: user.email,
           roles: [user.role as UserRole],
           customerCompanyId: user.customerCompanyId ?? null,
-          jobRole: user.jobRole ?? null
+          jobRole: user.jobRole ?? null,
+          companyPermissions: normaliseCompanyPermissions(
+            user.companyPermissions
+          )
         }
       }
     : null

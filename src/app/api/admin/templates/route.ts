@@ -1,33 +1,17 @@
 // src/app/api/admin/templates/route.ts
 import { NextRequest, NextResponse } from 'next/server'
 
+import { requireOwner } from '@/lib/access'
 import {
   createDocumentTemplate,
   getAllDocumentTemplates
 } from '@/lib/document-templates'
 import { isValidReviewPeriod } from '@/lib/review-dates'
-import { getServerSession } from '@/lib/session'
 import { areEligibleReviewers } from '@/lib/template-approvals'
-import { ADMIN_ROLES } from '@/types/rbac'
-
-async function checkAdminPermission() {
-  const session = await getServerSession()
-  const roles = session?.user?.roles ?? []
-  return roles.some((r) => ADMIN_ROLES.includes(r))
-}
-
-async function getSessionUserId() {
-  const session = await getServerSession()
-  return session?.user?.id
-}
 
 export async function GET() {
-  if (!(await checkAdminPermission())) {
-    return NextResponse.json(
-      { error: 'Unauthorized. Admin access required.' },
-      { status: 403 }
-    )
-  }
+  const access = await requireOwner()
+  if (access.response) return access.response
 
   try {
     const templates = await getAllDocumentTemplates()
@@ -42,12 +26,8 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
-  if (!(await checkAdminPermission())) {
-    return NextResponse.json(
-      { error: 'Unauthorized. Admin access required.' },
-      { status: 403 }
-    )
-  }
+  const access = await requireOwner()
+  if (access.response) return access.response
 
   try {
     const {
@@ -73,7 +53,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Tenant library templates need a reviewer before they can be assigned
-    const requestedById = await getSessionUserId()
+    const requestedById = access.user.id
     if (
       !Array.isArray(reviewerIds) ||
       reviewerIds.length === 0 ||

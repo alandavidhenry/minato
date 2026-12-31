@@ -70,13 +70,16 @@ export function QrCodeModal({
     })
   }
 
+  // The storage folder is of no interest to the reader
+  const shownName = fileName.split('/').pop() ?? fileName
+
   const handleDownload = async () => {
     const canvas = await getQrCanvas()
     if (!canvas) return
 
     const link = document.createElement('a')
     link.href = canvas.toDataURL('image/png')
-    link.download = `${fileName.replace(/\.[^/.]+$/, '')}-qrcode.png`
+    link.download = `${shownName.replace(/\.[^/.]+$/, '')}-qrcode.png`
     link.click()
 
     toast({
@@ -88,7 +91,7 @@ export function QrCodeModal({
 
   const handleShare = async () => {
     try {
-      await navigator.share({ title: title ?? fileName, url })
+      await navigator.share({ title: title ?? shownName, url })
     } catch (err) {
       if (err instanceof Error && err.name !== 'AbortError') {
         toast({
@@ -115,19 +118,25 @@ export function QrCodeModal({
     }
 
     const dataUrl = canvas.toDataURL('image/png')
-    printWindow.document.write(
-      `<!DOCTYPE html><html><head><title>${title ?? fileName}</title></head>` +
-        `<body style="margin:40px;font-family:sans-serif;text-align:center;">` +
-        `<img src="${dataUrl}" style="width:300px;height:300px;" />` +
-        `<p style="margin-top:16px;font-size:13px;color:#555;word-break:break-all;">${url}</p>` +
-        `</body></html>`
-    )
-    printWindow.document.close()
+    // Built as elements, not HTML text: file names come from customers
+    const page = printWindow.document
+    page.title = title ?? shownName
+    page.body.style.cssText =
+      'margin:40px;font-family:sans-serif;text-align:center;'
+    const image = page.createElement('img')
+    image.style.cssText = 'width:300px;height:300px;'
+    const link = page.createElement('p')
+    link.style.cssText =
+      'margin-top:16px;font-size:13px;color:#555;word-break:break-all;'
+    link.textContent = url
+    page.body.append(image, link)
+    image.src = dataUrl
+    await image.decode().catch(() => undefined)
     printWindow.focus()
     printWindow.print()
   }
 
-  const modalTitle = title ?? `QR Code for ${fileName}`
+  const modalTitle = title ?? `QR Code for ${shownName}`
   const modalDescription =
     description ?? 'Scan this QR code to access the document'
 

@@ -9,8 +9,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { FormFieldRenderer } from '@/components/form-field-renderer'
 import { PageHeader } from '@/components/page-header'
 import { useBreadcrumbLabel } from '@/components/providers/breadcrumb-provider'
+import { RiskAssessmentView } from '@/components/risk-assessment/risk-assessment-view'
 import { SignaturePad } from '@/components/signature-pad'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { PasswordInput } from '@/components/ui/password-input'
@@ -29,6 +31,7 @@ import type {
   FormSchema,
   UploadedFileValue
 } from '@/types/form-schema'
+import type { RiskAssessmentContent } from '@/types/risk-assessment'
 
 interface SubmissionUpload {
   blobPath: string
@@ -54,6 +57,7 @@ interface AssignmentTemplate {
   uploadMode: DocumentTemplateUploadMode | null
   sourceDocFileName: string | null
   reviewDueAt: string | null
+  riskAssessment?: RiskAssessmentContent | null
 }
 
 interface Assignment {
@@ -81,6 +85,12 @@ export default function CompleteDocumentPage() {
   const [signatureError, setSignatureError] = useState(false)
   const [currentPassword, setCurrentPassword] = useState('')
   const [passwordError, setPasswordError] = useState<string | null>(null)
+
+  const [templateVersion, setTemplateVersion] = useState<number>()
+  const [hasRead, setHasRead] = useState(false)
+  const [updatedMessage, setUpdatedMessage] = useState<string | null>(null)
+  // Remounts the signature pad after the document changes
+  const [readCount, setReadCount] = useState(0)
 
   const [pdfData, setPdfData] = useState<Uint8Array | null>(null)
   const [isPdfLoading, setIsPdfLoading] = useState(false)
@@ -125,30 +135,43 @@ export default function CompleteDocumentPage() {
     }
   }, [assignmentId])
 
-  useEffect(() => {
-    async function fetchAssignment() {
-      try {
-        const res = await fetch(`/api/customer/assignments/${assignmentId}`)
-        if (!res.ok) throw new Error('Assignment not found')
-        const data = await res.json()
-        setAssignment(data.assignment)
-        if (data.assignment.template.sourceType === 'upload') {
-          loadDocument()
-        }
-      } catch {
-        toast({
-          title: 'Error',
-          description: 'Could not load this document.',
-          variant: 'destructive'
-        })
-        router.push('/customer/documents')
-      } finally {
-        setIsLoading(false)
+  const fetchAssignment = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/customer/assignments/${assignmentId}`)
+      if (!res.ok) throw new Error('Assignment not found')
+      const data = await res.json()
+      setAssignment(data.assignment)
+      setTemplateVersion(data.templateVersion)
+      if (data.assignment.template.sourceType === 'upload') {
+        loadDocument()
       }
+    } catch {
+      toast({
+        title: 'Error',
+        description: 'Could not load this document.',
+        variant: 'destructive'
+      })
+      router.push('/customer/documents')
+    } finally {
+      setIsLoading(false)
     }
-
-    fetchAssignment()
   }, [assignmentId, router, loadDocument])
+
+  useEffect(() => {
+    fetchAssignment()
+  }, [fetchAssignment])
+
+  async function reloadUpdatedDocument(message: string) {
+    setHasRead(false)
+    setAnswerValues({})
+    setFailedQuestionIds([])
+    setSignatureDataUrl(null)
+    setSubmission(null)
+    setReadCount((count) => count + 1)
+    setUpdatedMessage(message)
+    await fetchAssignment()
+    window.scrollTo({ top: 0 })
+  }
 
   function setValue(fieldId: string, value: unknown) {
     setFormValues((prev) => ({ ...prev, [fieldId]: value }))
@@ -273,6 +296,7 @@ export default function CompleteDocumentPage() {
             declarationName: declarationName.trim(),
             signatureDataUrl,
             currentPassword,
+            templateVersion,
             ...(submission && { submission })
           })
         }
@@ -280,6 +304,10 @@ export default function CompleteDocumentPage() {
 
       if (!res.ok) {
         const errorBody = await res.json()
+        if (errorBody.versionError) {
+          await reloadUpdatedDocument(errorBody.error)
+          return
+        }
         if (errorBody.failedQuestionIds) {
           setFailedQuestionIds(errorBody.failedQuestionIds)
           toast({
@@ -331,6 +359,10 @@ export default function CompleteDocumentPage() {
   const fields: FormField[] = assignment.template.formSchema ?? []
   const comprehensionQuestions: ComprehensionQuestionForClient[] =
     assignment.template.questions ?? []
+  const isRiskAssessment = assignment.template.sourceType === 'risk-assessment'
+  const riskAssessment = assignment.template.riskAssessment
+  // A risk assessment must be read before the questions and signature
+  const canSign = !isRiskAssessment || (!!riskAssessment && hasRead)
 
   return (
     <div className='max-w-2xl mx-auto space-y-6 p-6'>
@@ -346,6 +378,15 @@ export default function CompleteDocumentPage() {
         backHref='/customer/documents'
         backLabel='Back to Documents'
       />
+
+      {updatedMessage && (
+        <p
+          role='alert'
+          className='rounded-md border border-destructive p-3 text-sm text-destructive'
+        >
+          {updatedMessage}
+        </p>
+      )}
 
       <form onSubmit={handleSubmit} className='space-y-6'>
         {assignment.template.sourceType === 'upload' ? (
@@ -414,6 +455,44 @@ export default function CompleteDocumentPage() {
               </div>
             )}
           </>
+        ) : isRiskAssessment ? (
+          riskAssessment ? (
+            <>
+              <RiskAssessmentView
+                content={riskAssessment}
+                reviewDueAt={assignment.template.reviewDueAt}
+                layout='cards'
+              />
+              {fields
+                .filter((f) => isFieldVisible(f, formValues))
+                .map((field) => (
+                  <FormFieldRenderer
+                    key={field.id}
+                    field={field}
+                    value={formValues[field.id]}
+                    onChange={(value) => setValue(field.id, value)}
+                    disabled={isSubmitting}
+                    onUploadFile={(file) => uploadFieldFile(field.id, file)}
+                  />
+                ))}
+              <Label className='flex min-h-12 cursor-pointer items-center gap-3 rounded-md border p-3'>
+                <Checkbox
+                  className='h-6 w-6'
+                  checked={hasRead}
+                  onCheckedChange={(checked) => {
+                    setHasRead(checked === true)
+                    if (checked !== true) setSignatureDataUrl(null)
+                  }}
+                  disabled={isSubmitting}
+                />
+                I have read this risk assessment
+              </Label>
+            </>
+          ) : (
+            <p className='text-muted-foreground'>
+              This risk assessment is not ready to sign.
+            </p>
+          )
         ) : fields.length === 0 ? (
           <p className='text-muted-foreground'>
             This document has no form fields. Click below to confirm completion.
@@ -435,7 +514,7 @@ export default function CompleteDocumentPage() {
           </div>
         )}
 
-        {comprehensionQuestions.length > 0 && (
+        {canSign && comprehensionQuestions.length > 0 && (
           <>
             <Separator />
             <div className='space-y-4'>
@@ -487,90 +566,97 @@ export default function CompleteDocumentPage() {
           </>
         )}
 
-        <Separator />
-        <div className='space-y-3'>
-          <div>
-            <h2 className='text-lg font-semibold'>Declaration</h2>
-            <p className='text-sm text-muted-foreground'>
-              By entering your full name below, you confirm that you have read
-              and understood this document and agree to comply with its
-              requirements. The name must match your account name exactly.
-            </p>
-          </div>
-          <div className='grid gap-2'>
-            <Label
-              htmlFor='declaration-name'
-              className={declarationError ? 'text-destructive' : undefined}
-            >
-              Full name
-              <span className='ml-1 text-destructive'>*</span>
-            </Label>
-            <Input
-              id='declaration-name'
-              value={declarationName}
-              onChange={(e) => {
-                setDeclarationName(e.target.value)
-                setDeclarationError(null)
-              }}
-              disabled={isSubmitting}
-              placeholder={accountName || 'Type your full name to sign'}
-            />
-            {accountName && !declarationError && (
-              <p className='text-xs text-muted-foreground'>
-                Enter your name as it appears in your account: {accountName}
-              </p>
-            )}
-            {declarationError && (
-              <p className='text-xs text-destructive'>{declarationError}</p>
-            )}
-          </div>
-          <div className='grid gap-2'>
-            <Label className={signatureError ? 'text-destructive' : undefined}>
-              Signature
-              <span className='ml-1 text-destructive'>*</span>
-            </Label>
-            <SignaturePad
-              onChange={(dataUrl) => {
-                setSignatureDataUrl(dataUrl)
-                if (dataUrl) setSignatureError(false)
-              }}
-              disabled={isSubmitting}
-              error={signatureError}
-            />
-            {signatureError && (
-              <p className='text-xs text-destructive'>
-                Please sign in the box before submitting.
-              </p>
-            )}
-          </div>
-          <div className='grid gap-2'>
-            <Label
-              htmlFor='current-password'
-              className={passwordError ? 'text-destructive' : undefined}
-            >
-              Confirm your password
-              <span className='ml-1 text-destructive'>*</span>
-            </Label>
-            <PasswordInput
-              id='current-password'
-              value={currentPassword}
-              onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
-                setCurrentPassword(e.target.value)
-                setPasswordError(null)
-              }}
-              disabled={isSubmitting}
-              placeholder='••••••••'
-              autoComplete='current-password'
-            />
-            <p className='text-xs text-muted-foreground'>
-              Re-enter your account password to confirm it&apos;s you signing —
-              useful if someone else has access to this device.
-            </p>
-            {passwordError && (
-              <p className='text-xs text-destructive'>{passwordError}</p>
-            )}
-          </div>
-        </div>
+        {canSign && (
+          <>
+            <Separator />
+            <div className='space-y-3'>
+              <div>
+                <h2 className='text-lg font-semibold'>Declaration</h2>
+                <p className='text-sm text-muted-foreground'>
+                  By entering your full name below, you confirm that you have
+                  read and understood this document and agree to comply with its
+                  requirements. The name must match your account name exactly.
+                </p>
+              </div>
+              <div className='grid gap-2'>
+                <Label
+                  htmlFor='declaration-name'
+                  className={declarationError ? 'text-destructive' : undefined}
+                >
+                  Full name
+                  <span className='ml-1 text-destructive'>*</span>
+                </Label>
+                <Input
+                  id='declaration-name'
+                  value={declarationName}
+                  onChange={(e) => {
+                    setDeclarationName(e.target.value)
+                    setDeclarationError(null)
+                  }}
+                  disabled={isSubmitting}
+                  placeholder={accountName || 'Type your full name to sign'}
+                />
+                {accountName && !declarationError && (
+                  <p className='text-xs text-muted-foreground'>
+                    Enter your name as it appears in your account: {accountName}
+                  </p>
+                )}
+                {declarationError && (
+                  <p className='text-xs text-destructive'>{declarationError}</p>
+                )}
+              </div>
+              <div className='grid gap-2'>
+                <Label
+                  className={signatureError ? 'text-destructive' : undefined}
+                >
+                  Signature
+                  <span className='ml-1 text-destructive'>*</span>
+                </Label>
+                <SignaturePad
+                  key={readCount}
+                  onChange={(dataUrl) => {
+                    setSignatureDataUrl(dataUrl)
+                    if (dataUrl) setSignatureError(false)
+                  }}
+                  disabled={isSubmitting}
+                  error={signatureError}
+                />
+                {signatureError && (
+                  <p className='text-xs text-destructive'>
+                    Please sign in the box before submitting.
+                  </p>
+                )}
+              </div>
+              <div className='grid gap-2'>
+                <Label
+                  htmlFor='current-password'
+                  className={passwordError ? 'text-destructive' : undefined}
+                >
+                  Confirm your password
+                  <span className='ml-1 text-destructive'>*</span>
+                </Label>
+                <PasswordInput
+                  id='current-password'
+                  value={currentPassword}
+                  onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+                    setCurrentPassword(e.target.value)
+                    setPasswordError(null)
+                  }}
+                  disabled={isSubmitting}
+                  placeholder='••••••••'
+                  autoComplete='current-password'
+                />
+                <p className='text-xs text-muted-foreground'>
+                  Re-enter your account password to confirm it&apos;s you
+                  signing — useful if someone else has access to this device.
+                </p>
+                {passwordError && (
+                  <p className='text-xs text-destructive'>{passwordError}</p>
+                )}
+              </div>
+            </div>
+          </>
+        )}
 
         <div className='flex gap-3'>
           <Button
@@ -581,7 +667,7 @@ export default function CompleteDocumentPage() {
           >
             Cancel
           </Button>
-          <Button type='submit' disabled={isSubmitting}>
+          <Button type='submit' disabled={isSubmitting || !canSign}>
             {isSubmitting ? 'Submitting...' : 'Submit & Complete'}
           </Button>
         </div>

@@ -19,6 +19,7 @@ import {
   getVisibleFormData
 } from '@/lib/form-validation'
 import { generateCompletionPDF } from '@/lib/pdf/completion-pdf'
+import { getSigningBlock } from '@/lib/risk-assessment-view'
 import { getServerSession } from '@/lib/session'
 import { isValidSignatureDataUrl } from '@/lib/signature'
 import { getUserById } from '@/lib/user-database'
@@ -75,6 +76,87 @@ async function uploadPdfToBlob(
   return blobPath
 }
 
+// The document as the worker will sign it, with the version to send back
+export async function GET(
+  request: NextRequest,
+  { params }: { params: Promise<{ companyId: string; assignmentId: string }> }
+) {
+  const session = await getServerSession()
+  if (session) {
+    return NextResponse.json(
+      { error: 'Kiosk sign-off is not available to authenticated users.' },
+      { status: 403 }
+    )
+  }
+
+  try {
+    const { companyId, assignmentId } = await params
+
+    const company = await getCustomerCompanyById(companyId)
+    if (!company || company.status === 'suspended') {
+      return NextResponse.json({ error: 'Company not found' }, { status: 404 })
+    }
+
+    const workerId = request.nextUrl.searchParams.get('workerId')
+    const worker = workerId ? await getUserById(workerId) : null
+    if (
+      !worker ||
+      worker.customerCompanyId !== companyId ||
+      worker.email !== null ||
+      worker.deactivatedAt
+    ) {
+      return NextResponse.json(
+        { error: 'Worker not found or not eligible for kiosk sign-off' },
+        { status: 403 }
+      )
+    }
+
+    const assignment = await getAssignmentWithTemplate(assignmentId)
+    if (
+      !assignment ||
+      assignment.customerCompanyId !== companyId ||
+      (assignment.userId && assignment.userId !== workerId)
+    ) {
+      return NextResponse.json(
+        { error: 'Assignment not found' },
+        { status: 404 }
+      )
+    }
+
+    const { template } = assignment
+    const content = template.riskAssessment
+
+    // Only what the page shows: this endpoint is public
+    return NextResponse.json({
+      assignment: {
+        id: assignment.id,
+        template: {
+          id: template.id,
+          title: template.title,
+          description: template.description,
+          formSchema: template.formSchema,
+          questions: template.questions,
+          reviewDueAt: template.reviewDueAt,
+          sourceType: template.sourceType,
+          riskAssessment: content?.assessment
+            ? {
+                ...content,
+                assessment: { ...content.assessment, assessedById: '' }
+              }
+            : null
+        }
+      },
+      templateVersion: template.version
+    })
+  } catch (error) {
+    console.error('Error fetching kiosk document:', error)
+    return NextResponse.json(
+      { error: 'Failed to fetch document' },
+      { status: 500 }
+    )
+  }
+}
+
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ companyId: string; assignmentId: string }> }
@@ -91,7 +173,7 @@ export async function POST(
     const { companyId, assignmentId } = await params
 
     const company = await getCustomerCompanyById(companyId)
-    if (!company) {
+    if (!company || company.status === 'suspended') {
       return NextResponse.json({ error: 'Company not found' }, { status: 404 })
     }
 
@@ -104,6 +186,7 @@ export async function POST(
       signatureDataUrl,
       verificationValue: rawVerificationValue = ''
     } = body as {
+      templateVersion?: number
       workerId?: string
       formData?: Record<string, unknown>
       answers?: { id: string; answer: string }[]
@@ -140,7 +223,8 @@ export async function POST(
     if (
       !worker ||
       worker.customerCompanyId !== companyId ||
-      worker.email !== null
+      worker.email !== null ||
+      worker.deactivatedAt
     ) {
       return NextResponse.json(
         { error: 'Worker not found or not eligible for kiosk sign-off' },
@@ -187,6 +271,14 @@ export async function POST(
         { error: 'Assignment not found' },
         { status: 404 }
       )
+    }
+
+    const notSignable = getSigningBlock(
+      assignment.template,
+      body.templateVersion
+    )
+    if (notSignable) {
+      return NextResponse.json(notSignable, { status: 409 })
     }
 
     // Validate comprehension answers
@@ -277,7 +369,15 @@ export async function POST(
         formSchema: visibleSchema,
         formData: visibleFormData,
         declarationName,
-        signatureDataUrl
+        signatureDataUrl,
+        ...(assignment.template.sourceType === 'risk-assessment' &&
+          assignment.template.riskAssessment && {
+            riskAssessment: {
+              content: assignment.template.riskAssessment,
+              version: assignment.template.version,
+              reviewDueAt: assignment.template.reviewDueAt
+            }
+          })
       })
       const blobPath = await uploadPdfToBlob(
         record.id,

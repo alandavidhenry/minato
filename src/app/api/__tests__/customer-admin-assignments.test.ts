@@ -308,3 +308,36 @@ describe('POST /api/customer/admin/assignments', () => {
     )
   })
 })
+
+describe('POST /api/customer/admin/assignments, risk assessments', () => {
+  const RA = { ...BASE_TEMPLATE, sourceType: 'risk-assessment' }
+  const assignRa = () =>
+    createAssignment(
+      jsonRequest('http://localhost/api/customer/admin/assignments', 'POST', {
+        templateId: 'template_123'
+      })
+    )
+
+  beforeEach(() => {
+    mockGetServerSession.mockResolvedValue(COMPANY_ADMIN_SESSION)
+  })
+
+  it('refuses one that is not completed', async () => {
+    mockGetDocumentTemplateById.mockResolvedValue({
+      ...RA,
+      riskAssessment: { assessment: null }
+    })
+    const res = await assignRa()
+    expect(res.status).toBe(409)
+    expect((await res.json()).error).toMatch(/complete this risk assessment/i)
+    expect(mockCreate).not.toHaveBeenCalled()
+  })
+
+  it('assigns a completed one', async () => {
+    mockGetDocumentTemplateById.mockResolvedValue({
+      ...RA,
+      riskAssessment: { assessment: { assessedById: 'u1' } }
+    })
+    expect((await assignRa()).status).toBe(200)
+  })
+})

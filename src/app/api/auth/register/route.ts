@@ -1,23 +1,17 @@
 // src/app/api/auth/register/route.ts
 import { NextRequest, NextResponse } from 'next/server'
 
+import { requireOwner } from '@/lib/access'
 import { enrollUserInMatchingAssignments } from '@/lib/assignments'
-import { getServerSession } from '@/lib/session'
 import { createUser } from '@/lib/user-database'
-import { ADMIN_ROLES } from '@/types/rbac'
+import { isUserRole, UserRole } from '@/types/rbac'
 
 // POST: Register a new user (admin only)
 export async function POST(request: NextRequest) {
   // Check if user is admin (only admins can create users)
-  const session = await getServerSession()
-  const roles = session?.user?.roles ?? []
 
-  if (!roles.some((r) => ADMIN_ROLES.includes(r))) {
-    return NextResponse.json(
-      { error: 'Unauthorized. Admin access required.' },
-      { status: 403 }
-    )
-  }
+  const access = await requireOwner()
+  if (access.response) return access.response
 
   try {
     const data = await request.json()
@@ -25,6 +19,17 @@ export async function POST(request: NextRequest) {
     if (!data.displayName) {
       return NextResponse.json(
         { error: 'Missing required fields' },
+        { status: 400 }
+      )
+    }
+
+    const role = data.role || 'Customer User'
+    if (!isUserRole(role)) {
+      return NextResponse.json({ error: 'Invalid role' }, { status: 400 })
+    }
+    if (role === UserRole.PLATFORM_ADMIN && data.customerCompanyId) {
+      return NextResponse.json(
+        { error: 'Owner admins cannot belong to a company' },
         { status: 400 }
       )
     }
@@ -55,7 +60,7 @@ export async function POST(request: NextRequest) {
       email: data.email || undefined,
       password: data.password || undefined,
       displayName: data.displayName,
-      role: data.role || 'Customer User',
+      role,
       jobRole: data.jobRole || undefined,
       customerCompanyId: data.customerCompanyId || undefined,
       lineManagerId: data.lineManagerId || undefined

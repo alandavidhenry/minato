@@ -1,40 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server'
 
+import { requireCompany } from '@/lib/access'
 import { isValidReviewPeriod } from '@/lib/review-dates'
-import { getServerSession } from '@/lib/session'
 import {
   getCompanyReviewPeriodMonths,
   getReviewPeriodMonthsForCompany,
   updateCompanyReviewPeriodMonths
 } from '@/lib/user-database'
-import { UserRole } from '@/types/rbac'
-
-async function getCompanyId() {
-  const session = await getServerSession()
-  const roles = session?.user?.roles ?? []
-  if (!roles.includes(UserRole.CUSTOMER_ADMIN)) {
-    return {
-      response: NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
-    }
-  }
-  const companyId = session?.user?.customerCompanyId
-  if (!companyId) {
-    return {
-      response: NextResponse.json(
-        { error: 'No company assigned.' },
-        { status: 403 }
-      )
-    }
-  }
-  return { companyId }
-}
 
 // The company's own default review period for its self-serve templates.
 // `reviewPeriodMonths` is the company's override (null = inherits the
 // organisation default); `effective` is what a new template would get.
 export async function GET() {
-  const { companyId, response } = await getCompanyId()
-  if (response) return response
+  const access = await requireCompany('admin')
+  if (access.response) return access.response
+  const { companyId } = access
 
   const [reviewPeriodMonths, effective] = await Promise.all([
     getCompanyReviewPeriodMonths(companyId),
@@ -46,8 +26,9 @@ export async function GET() {
 // Body: { reviewPeriodMonths: number | null } — null clears the override.
 // Existing templates keep their own period.
 export async function PATCH(request: NextRequest) {
-  const { companyId, response } = await getCompanyId()
-  if (response) return response
+  const access = await requireCompany('admin')
+  if (access.response) return access.response
+  const { companyId } = access
 
   const body = await request.json()
   const value = body.reviewPeriodMonths

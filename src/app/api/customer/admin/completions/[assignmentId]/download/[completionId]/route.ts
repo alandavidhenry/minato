@@ -1,9 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 
+import { requireCompany } from '@/lib/access'
 import prisma from '@/lib/prisma'
-import { getServerSession } from '@/lib/session'
 import { generateSasToken } from '@/lib/storage'
-import { UserRole } from '@/types/rbac'
 
 export async function GET(
   _request: NextRequest,
@@ -11,17 +10,9 @@ export async function GET(
     params
   }: { params: Promise<{ assignmentId: string; completionId: string }> }
 ) {
-  const session = await getServerSession()
-  const roles = session?.user?.roles ?? []
-
-  if (!roles.includes(UserRole.CUSTOMER_ADMIN)) {
-    return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
-  }
-
-  const companyId = session?.user?.customerCompanyId
-  if (!companyId) {
-    return NextResponse.json({ error: 'No company assigned.' }, { status: 403 })
-  }
+  const access = await requireCompany('completions:view')
+  if (access.response) return access.response
+  const { companyId } = access
 
   try {
     const { assignmentId, completionId } = await params

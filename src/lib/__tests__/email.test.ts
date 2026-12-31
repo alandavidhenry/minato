@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { sendAssignmentNotification, sendReminderNotification } from '../email'
+import {
+  sendAssignmentNotification,
+  sendReminderNotification,
+  sendUserInvitation
+} from '../email'
 
 const { mockBeginSend, mockPollUntilDone } = vi.hoisted(() => ({
   mockBeginSend: vi.fn(),
@@ -186,5 +190,34 @@ describe('sendReminderNotification', () => {
       'http://localhost:3000'
     )
     expect(mockBeginSend).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('names typed by customers', () => {
+  const NAME = '<a href="https://evil.test">Click</a>'
+  const ESCAPED = '&lt;a href=&quot;https://evil.test&quot;&gt;Click&lt;/a&gt;'
+
+  it('are escaped in assignment emails', async () => {
+    await sendAssignmentNotification(
+      [{ email: 'u@test.com', name: NAME }],
+      NAME,
+      null,
+      'http://localhost:3000'
+    )
+    const { html } = mockBeginSend.mock.calls[0][0].content
+    expect(html).not.toContain(NAME)
+    expect(html.split(ESCAPED)).toHaveLength(3)
+  })
+
+  it('are escaped in invitations, which carry the link', async () => {
+    await sendUserInvitation(
+      { email: 'u@test.com', name: NAME },
+      NAME,
+      'http://localhost:3000/auth/reset-password?token=t&invite=1'
+    )
+    const { html } = mockBeginSend.mock.calls[0][0].content
+    expect(html).not.toContain(NAME)
+    expect(html.split(ESCAPED)).toHaveLength(3)
+    expect(html).toContain('token=t&amp;invite=1')
   })
 })

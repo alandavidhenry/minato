@@ -1,6 +1,7 @@
 // src/app/api/admin/companies/[id]/assignments/route.ts
 import { NextRequest, NextResponse } from 'next/server'
 
+import { requireOwner } from '@/lib/access'
 import {
   createAssignment,
   enrollMatchingUsersForAssignment,
@@ -8,33 +9,22 @@ import {
   getAssignmentByTemplateAndUser,
   getAssignmentsForCompany
 } from '@/lib/assignments'
+import { getAssignmentBlock } from '@/lib/company-risk-assessments'
 import { isValidRecurrenceMonths } from '@/lib/completion-validity'
 import { getDocumentTemplateById } from '@/lib/document-templates'
 import { sendAssignmentNotification } from '@/lib/email'
-import { getServerSession } from '@/lib/session'
 import {
   getUserById,
   getUsersByCompany,
   resolveEmailRecipients
 } from '@/lib/user-database'
-import { ADMIN_ROLES } from '@/types/rbac'
-
-async function checkAdminPermission() {
-  const session = await getServerSession()
-  const roles = session?.user?.roles ?? []
-  return roles.some((r) => ADMIN_ROLES.includes(r))
-}
 
 export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  if (!(await checkAdminPermission())) {
-    return NextResponse.json(
-      { error: 'Unauthorized. Admin access required.' },
-      { status: 403 }
-    )
-  }
+  const access = await requireOwner()
+  if (access.response) return access.response
 
   try {
     const { id: customerCompanyId } = await params
@@ -53,12 +43,8 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  if (!(await checkAdminPermission())) {
-    return NextResponse.json(
-      { error: 'Unauthorized. Admin access required.' },
-      { status: 403 }
-    )
-  }
+  const access = await requireOwner()
+  if (access.response) return access.response
 
   try {
     const { id: customerCompanyId } = await params
@@ -110,6 +96,10 @@ export async function POST(
         },
         { status: 409 }
       )
+    }
+    const block = getAssignmentBlock(template)
+    if (block) {
+      return NextResponse.json({ error: block }, { status: 409 })
     }
     const currentVersion = template.version
 

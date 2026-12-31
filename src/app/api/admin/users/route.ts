@@ -1,29 +1,16 @@
 // src/app/api/admin/users/route.ts
 import { NextRequest, NextResponse } from 'next/server'
 
+import { requireOwner } from '@/lib/access'
 import { getAllCustomerCompanies } from '@/lib/customer-companies'
-import { getServerSession } from '@/lib/session'
 import { getAllUsers } from '@/lib/user-database'
-import { ADMIN_ROLES } from '@/types/rbac'
 
 // Middleware to check admin permissions
-async function checkAdminPermission() {
-  const session = await getServerSession()
-  const roles = session?.user?.roles ?? []
-  return roles.some((r) => ADMIN_ROLES.includes(r))
-}
-
 // GET: List all users
 export async function GET(_request: NextRequest) {
   // Check admin permissions
-  const isAdmin = await checkAdminPermission()
-
-  if (!isAdmin) {
-    return NextResponse.json(
-      { error: 'Unauthorized. Admin access required.' },
-      { status: 403 }
-    )
-  }
+  const access = await requireOwner()
+  if (access.response) return access.response
 
   try {
     const [users, companies] = await Promise.all([
@@ -38,7 +25,7 @@ export async function GET(_request: NextRequest) {
       displayName: user.displayName,
       mail: user.email,
       userPrincipalName: user.email,
-      accountEnabled: true,
+      accountEnabled: !user.deactivatedAt,
       createdDateTime: user.createdAt,
       role: user.role,
       jobRole: user.jobRole,

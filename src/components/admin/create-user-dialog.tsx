@@ -24,6 +24,12 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { toast } from '@/components/ui/use-toast'
+import {
+  CUSTOMER_ROLES,
+  getRoleLabel,
+  isUserRole,
+  UserRole
+} from '@/types/rbac'
 
 interface Company {
   id: string
@@ -42,8 +48,6 @@ interface CreateUserDialogProps {
   readonly onUserCreated: () => void
 }
 
-const CUSTOMER_ROLES = ['Customer Admin', 'Customer User']
-
 export function CreateUserDialog({
   open,
   onOpenChange,
@@ -56,7 +60,7 @@ export function CreateUserDialog({
     displayName: '',
     email: '',
     password: '',
-    role: 'Customer User',
+    role: UserRole.CUSTOMER_USER as string,
     jobRole: '',
     customerCompanyId: '',
     lineManagerId: ''
@@ -86,7 +90,8 @@ export function CreateUserDialog({
     }
   }, [formData.customerCompanyId])
 
-  const isCustomerRole = CUSTOMER_ROLES.includes(formData.role)
+  const isCustomerRole =
+    isUserRole(formData.role) && CUSTOMER_ROLES.includes(formData.role)
   const hasEmail = formData.email.trim().length > 0
   const isNoEmailWorker = isCustomerRole && !hasEmail
 
@@ -95,7 +100,7 @@ export function CreateUserDialog({
       ...prev,
       [field]: value,
       ...(field === 'role' &&
-        !CUSTOMER_ROLES.includes(value as string) && {
+        !(isUserRole(value) && CUSTOMER_ROLES.includes(value)) && {
           customerCompanyId: '',
           lineManagerId: ''
         }),
@@ -193,7 +198,7 @@ export function CreateUserDialog({
         displayName: '',
         email: '',
         password: '',
-        role: 'Customer User',
+        role: UserRole.CUSTOMER_USER as string,
         jobRole: '',
         customerCompanyId: '',
         lineManagerId: ''
@@ -296,11 +301,11 @@ export function CreateUserDialog({
                   <SelectValue placeholder='Select a role' />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value='Platform Admin'>Platform Admin</SelectItem>
-                  <SelectItem value='Tenant Admin'>Tenant Admin</SelectItem>
-                  <SelectItem value='Tenant Staff'>Tenant Staff</SelectItem>
-                  <SelectItem value='Customer Admin'>Customer Admin</SelectItem>
-                  <SelectItem value='Customer User'>Customer User</SelectItem>
+                  {Object.values(UserRole).map((role) => (
+                    <SelectItem key={role} value={role}>
+                      {getRoleLabel(role)}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>

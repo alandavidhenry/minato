@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from 'react'
 
 import { AssignTemplateDialog } from '@/components/admin/assign-template-dialog'
 import { AssignToUserDialog } from '@/components/admin/assign-to-user-dialog'
+import { CompanyAccountCard } from '@/components/admin/company-account-card'
 import { EditCompanyDialog } from '@/components/admin/edit-company-dialog'
 import { EmptyState } from '@/components/empty-state'
 import { PageHeader } from '@/components/page-header'
@@ -19,12 +20,15 @@ import { DataTable } from '@/components/ui/data-table/data-table'
 import { nullableDateSortValue } from '@/components/ui/data-table/sort-utils'
 import type { dataTableFeatures } from '@/components/ui/data-table/table-features'
 import { toast } from '@/components/ui/use-toast'
+import type { CompanyPlan, CompanyStatus } from '@/lib/customer-companies'
 
 import type { ColumnDef } from '@tanstack/react-table'
 
 interface Company {
   id: string
   name: string
+  status: CompanyStatus
+  plan: CompanyPlan
   createdAt: string
 }
 
@@ -463,6 +467,14 @@ export default function CompanyDetailPage() {
             <Pencil className='h-4 w-4' />
           </Button>
         }
+      />
+
+      <CompanyAccountCard
+        companyId={id}
+        companyName={company.name}
+        status={company.status}
+        plan={company.plan}
+        onChanged={fetchData}
       />
 
       {/* Kiosk sign-off link */}

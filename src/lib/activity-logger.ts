@@ -5,6 +5,15 @@ import { ActivityType, type ActivityLog } from '@/types/activity-log'
 export { ActivityType }
 export type { ActivityLog }
 
+// Customers' own actions belong to their company without callers saying so
+async function getUserCompanyId(userId: string): Promise<string | null> {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { customerCompanyId: true }
+  })
+  return user?.customerCompanyId ?? null
+}
+
 export async function logActivity(
   activity: Omit<ActivityLog, 'id' | 'timestamp'>
 ) {
@@ -21,7 +30,11 @@ export async function logActivity(
         userName: activity.userName,
         fileName: activity.fileName,
         activityType: activity.activityType,
-        ipAddress: activity.ipAddress ?? ''
+        ipAddress: activity.ipAddress ?? '',
+        companyId:
+          activity.companyId === undefined
+            ? await getUserCompanyId(userId)
+            : activity.companyId
       }
     })
 
@@ -39,7 +52,7 @@ export async function logActivity(
 
 export interface ActivityLogFilters {
   userId?: string
-  userIds?: string[]
+  companyId?: string
   startDate?: string
   endDate?: string
 }
@@ -49,9 +62,9 @@ function buildWhere(filters: ActivityLogFilters): Prisma.ActivityLogWhereInput {
 
   if (filters.userId) {
     where.userId = filters.userId
-  } else if (filters.userIds && filters.userIds.length > 0) {
-    where.userId = { in: filters.userIds }
   }
+
+  if (filters.companyId) where.companyId = filters.companyId
 
   if (filters.startDate || filters.endDate) {
     where.timestamp = {

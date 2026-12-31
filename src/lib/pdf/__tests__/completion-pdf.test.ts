@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
+import { extractTextFromPdfBuffer } from '@/lib/document-text-extraction'
+
 import { generateCompletionPDF } from '../completion-pdf'
 
 const ONE_PX_PNG =
@@ -132,5 +134,71 @@ describe('generateCompletionPDF', () => {
 
     expect(withReview).toBeInstanceOf(Buffer)
     expect(withReview.length).not.toBe(without.length)
+  }, 15000)
+})
+
+describe('generateCompletionPDF for a risk assessment', () => {
+  const base = {
+    templateTitle: 'Forklift RA',
+    signerName: 'Jane Smith',
+    signerEmail: 'jane@example.com',
+    signedAt: new Date('2026-12-31T10:00:00Z'),
+    companyName: 'Acme Ltd',
+    formSchema: [],
+    formData: {},
+    declarationName: 'Jane Smith',
+    signatureDataUrl: ONE_PX_PNG
+  }
+
+  it('appends the risk assessment that was signed', async () => {
+    const buffer = await generateCompletionPDF({
+      ...base,
+      riskAssessment: {
+        version: 4,
+        reviewDueAt: '2028-03-04T00:00:00.000Z',
+        content: {
+          processOrActivity: 'Loading',
+          notices: ['Ask a manager'],
+          hazards: [
+            {
+              id: 'h1',
+              hazard: 'Crushing',
+              personsAtRisk: 'Drivers',
+              existingControls: 'Horn',
+              furtherActions: 'Train',
+              initialRating: { likelihood: 4, severity: 5 },
+              residualRating: { likelihood: 2, severity: 3 }
+            }
+          ],
+          assessment: {
+            assessedById: 'u1',
+            assessedByName: 'Sam Lee',
+            assessedAt: '2026-12-01T09:00:00.000Z'
+          }
+        }
+      }
+    })
+    const text = await extractTextFromPdfBuffer(buffer)
+
+    for (const part of [
+      'Completion Record',
+      'Ask a manager',
+      'Crushing',
+      '20',
+      'Sam Lee',
+      'Signed version 4',
+      '04/03/2028',
+      'Total risk bands'
+    ]) {
+      expect(text).toContain(part)
+    }
+  }, 30000)
+
+  it('adds nothing for other documents', async () => {
+    const text = await extractTextFromPdfBuffer(
+      await generateCompletionPDF(base)
+    )
+
+    expect(text).not.toContain('Total risk bands')
   }, 15000)
 })

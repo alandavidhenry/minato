@@ -484,24 +484,15 @@ export function UserManualDocument() {
 
         <Text style={styles.subHeading}>Roles</Text>
         <View style={{ marginBottom: 10 }}>
-          <Def label='Platform Admin'>
-            Full access to all settings, companies, users, and templates across
-            the platform.
+          <Def label='Owner admin'>
+            The Minato team. Can open any customer to help them.
           </Def>
-          <Def label='Tenant Admin'>
-            Full access within your organisation. Can manage all companies,
-            users, and templates.
+          <Def label='Customer admin'>
+            Full control of their own company, its users and files.
           </Def>
-          <Def label='Tenant Staff'>
-            Can view documents and manage company workflows, but has limited
-            admin access.
-          </Def>
-          <Def label='Customer Admin'>
-            Can log in, view and sign their assigned documents, and see their
-            company's completion status.
-          </Def>
-          <Def label='Customer User'>
-            Can log in, view, and sign their own assigned documents.
+          <Def label='Customer user'>
+            Reads and signs assigned documents, plus whatever their customer
+            admin allows.
           </Def>
         </View>
 

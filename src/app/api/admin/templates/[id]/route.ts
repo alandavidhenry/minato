@@ -1,36 +1,20 @@
 // src/app/api/admin/templates/[id]/route.ts
 import { NextRequest, NextResponse } from 'next/server'
 
+import { requireOwner } from '@/lib/access'
 import {
   deleteDocumentTemplate,
   getDocumentTemplateById,
   updateDocumentTemplate
 } from '@/lib/document-templates'
 import { isValidReviewPeriod } from '@/lib/review-dates'
-import { getServerSession } from '@/lib/session'
-import { ADMIN_ROLES } from '@/types/rbac'
-
-async function checkAdminPermission() {
-  const session = await getServerSession()
-  const roles = session?.user?.roles ?? []
-  return roles.some((r) => ADMIN_ROLES.includes(r))
-}
-
-async function getSessionUserId() {
-  const session = await getServerSession()
-  return session?.user?.id ?? null
-}
 
 export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  if (!(await checkAdminPermission())) {
-    return NextResponse.json(
-      { error: 'Unauthorized. Admin access required.' },
-      { status: 403 }
-    )
-  }
+  const access = await requireOwner()
+  if (access.response) return access.response
 
   try {
     const { id } = await params
@@ -54,12 +38,8 @@ export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  if (!(await checkAdminPermission())) {
-    return NextResponse.json(
-      { error: 'Unauthorized. Admin access required.' },
-      { status: 403 }
-    )
-  }
+  const access = await requireOwner()
+  if (access.response) return access.response
 
   try {
     const { id } = await params
@@ -78,7 +58,7 @@ export async function PATCH(
     const success = await updateDocumentTemplate(
       id,
       updates,
-      await getSessionUserId()
+      access.user.id ?? null
     )
 
     if (!success) {
@@ -99,12 +79,8 @@ export async function DELETE(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  if (!(await checkAdminPermission())) {
-    return NextResponse.json(
-      { error: 'Unauthorized. Admin access required.' },
-      { status: 403 }
-    )
-  }
+  const access = await requireOwner()
+  if (access.response) return access.response
 
   try {
     const { id } = await params
