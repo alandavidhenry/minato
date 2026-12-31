@@ -114,7 +114,15 @@ function RatingCard({
               : ''
           }
         >
-          <p className='text-xs text-muted-foreground'>Total risk</p>
+          <p
+            className={
+              display.kind === 'rated'
+                ? 'text-xs'
+                : 'text-xs text-muted-foreground'
+            }
+          >
+            Total risk
+          </p>
           {display.kind === 'rated' ? (
             <p className='font-medium'>
               {display.score} {display.band.label}

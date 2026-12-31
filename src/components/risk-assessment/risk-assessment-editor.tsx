@@ -58,7 +58,7 @@ export function RiskAssessmentEditor({
   }
 
   return (
-    <div className='space-y-6 pb-24'>
+    <div className='space-y-6'>
       <section className='space-y-4 rounded-lg border border-border bg-card p-4'>
         <div className='space-y-1'>
           <Label htmlFor='ra-title'>Title</Label>
@@ -185,8 +185,8 @@ export function RiskAssessmentEditor({
 
       {children}
 
-      <div className='fixed inset-x-0 bottom-0 z-10 border-t border-border bg-background/95 px-4 py-3 backdrop-blur'>
-        <div className='mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2'>
+      <div className='sticky bottom-0 z-10 -mx-4 border-t border-border bg-background/95 px-4 py-3 backdrop-blur md:-mx-6 md:px-6'>
+        <div className='flex flex-wrap items-center justify-between gap-2'>
           <p className='text-sm text-muted-foreground' aria-live='polite'>
             {isDirty ? 'Unsaved changes' : 'All changes saved'}
           </p>

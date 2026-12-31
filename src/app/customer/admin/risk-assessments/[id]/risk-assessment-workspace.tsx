@@ -4,6 +4,7 @@ import { useState } from 'react'
 
 import { AssignCompanyTemplateDialog } from '@/components/customer/assign-company-template-dialog'
 import { PageHeader } from '@/components/page-header'
+import { useBreadcrumbLabel } from '@/components/providers/breadcrumb-provider'
 import { useRBAC } from '@/components/providers/rbac-provider'
 import {
   AiDraftNotice,
@@ -49,6 +50,9 @@ export function RiskAssessmentWorkspace({
   const [suggesting, setSuggesting] = useState(false)
 
   useUnsavedWarning(draft.isDirty)
+
+  const title = editing ? draft.title : (ra.completed?.title ?? draft.title)
+  useBreadcrumbLabel(`/customer/admin/risk-assessments/${ra.id}`, title)
 
   async function save(): Promise<string | null> {
     const result = await draft.save()
@@ -153,8 +157,6 @@ export function RiskAssessmentWorkspace({
     }
     reload()
   }
-
-  const title = editing ? draft.title : (ra.completed?.title ?? draft.title)
 
   return (
     <div className='space-y-6'>

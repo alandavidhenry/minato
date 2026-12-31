@@ -1,6 +1,6 @@
 # Future considerations
 
-Open work only: deferred items, known gaps and things to revisit. Built features are not listed here. The code, tests and git history hold them. Last built: **P25**.
+Open work only: deferred items, known gaps and things to revisit. Built features are not listed here. The code, tests and git history hold them.
 
 Product plan: [roadmap](./roadmap/core-gaps.md). Past decisions: [ADRs](./decisions/README.md). Full index: [docs/index.md](./index.md).
 
@@ -35,19 +35,45 @@ Product plan: [roadmap](./roadmap/core-gaps.md). Past decisions: [ADRs](./decisi
 - Assign dialog still lists pending templates. The server returns 409.
 - Approval checks the request's reviewer list, not the current flag. Un-ticking someone does not withdraw an existing request.
 
-## Small known gaps
+## Risk assessments
 
-- RA import (plan 1.2): dry run only, so nothing is written to the database yet.
+- **Library import (plan 1.2):** the dry run and the local loader (`scripts/load-risk-assessments.ts`) exist. The real import waits for the sanitisation report to be approved (D11). Until then, only the local database holds the imported library.
   - Bracketed codes, postcodes, phone numbers, emails and company names are removed automatically (D16, D6). Unbracketed client names, such as "Cumbria Granite & Marble - Overall Assessment", are only flagged when they match a header client, site or location value. They need a `clientTerms` entry or a `titles` override from the reviewer.
   - Cross-reference links between templates (D19, proposed). Text such as "See also RA035 Pressure Washing" is kept as written, not linked.
-  - Signature blocks (D20): the import keeps one or two blocks with their roles. How they are signed, and whether name and role are filled in automatically, is not yet decided.
   - Notices that sat between hazard rows lose their position. Notice and section headings mid-table are flagged for review.
-- Risk assessments (plan 1.3): the read view is in the admin template preview only. Not yet in the library browser, customer documents, kiosk or sign-off, and not yet checked in a browser (phone layout and print). The template POST routes still pass `sourceType` through unchecked; validate it there.
-- Risk assessments (plan 1.5): not yet built: the `canEditRiskAssessments` manager flag (only Customer Admins can edit), "Complete RA" (rating and location checks, assessor and dates), the "Library updated" diff for copies, and `derivedFromTemplateId`/`derivedFromVersion` on copies. The editor saves on a button, not autosave, and library search is still to come (1.6).
+- **Read view (plan 1.3):** shown in the admin template preview, the library preview and the worker sign-off pages. Printing from the browser is not yet checked. The template POST routes still pass `sourceType` through unchecked; validate it there.
+- **Editing and completion (plan 1.5):**
+  - The "Library updated" diff for company copies is not built. Copies link to their library RA (`copiedFromId`) but do not record the library version, so the diff has nothing to compare yet.
+  - Drafts save on a button, not autosave.
+  - No delete button for risk assessments in the UI. The DELETE API exists.
+- **Control bank (plan 1.2 and 1.6):** the `ControlSuggestion` table is not built. Control suggestions while typing, and the 14 controls from archived RAs, wait for it.
+- **AI drafting:** quality is untested with a real model. It needs the Foundry keys, the model capacity in [provisioning](./infrastructure/provisioning.md#ai-and-sign-up-settings), and about 10 drafts reviewed by Simon.
+
+## Sign-up, plans and billing
+
+- **Stripe billing:** not built. An owner admin sets each company's plan by hand on the company page. Limits are in `src/lib/entitlements.ts`.
+- **Self-serve sign-up:** off unless `SIGNUP_ENABLED` is `true`. `/terms` is a draft with `[to be added]` gaps. `/privacy` is updated. Both need review by someone qualified before sign-up is turned on. See [operations](./infrastructure/operations.md#turning-on-sign-up).
+- **Onboarding wizard and seeded starter library** for new companies: not built.
+- **Terraform:** `ai_foundry.risk_assessment_model` and `signup_enabled` are in code. Terraform has not been applied for them.
+- **Reminders and sign-up clean-up:** the schedule in `.github/workflows/reminders.yml` is commented out, so neither runs until it is enabled. See [deployment](./infrastructure/deployment.md#reminders-workflow).
+
+## Users and access
+
+- **Kiosk:** anyone with the company link and a worker's id can read the documents assigned to them, RAs included. This is the same trust model as the kiosk worker list.
+- **/admin pages** are guarded in the browser only. Their APIs are guarded on the server.
+- **Changing your own email** on `/profile` is not verified.
+- **Moving someone to another company** clears their access and line manager, but leaves their individual assignments with the old company. Check `updateUser` in `src/lib/user-database.ts`.
+- **Deactivated people** are still copied into individual assignments when a new template version is published.
+- **Bulk import** of users (plan 2.5) is not built. Deactivation is built, but there is no separate "left" status.
+
+## Small known gaps
 
 - Customer Admin completions view may show duplicate template rows (P2).
 - `/customer/admin/templates` lacks category grouping and search (P20).
 - Reminder schedule is hard-coded (-3, -1, 0, then weekly). Should be tenant-configurable.
+- Settings → Security on `/admin/settings` saves nothing.
+- The user manual can be downloaded by owner admins only. A copy for customers would leave out its Minato team section.
+- The unsaved-changes warning does not cover the browser Back button.
 - Local dev: short links to non-PDF files are refused, because Azurite links are not https. Production is unaffected.
 - Upload and fill-and-return flows have no E2E coverage. Needs Gotenberg in the E2E environment.
 - Coverage target: >90% on `src/lib/`, plus critical API routes and key E2E journeys. Don't chase 100% at the cost of test quality.
@@ -57,17 +83,21 @@ Product plan: [roadmap](./roadmap/core-gaps.md). Past decisions: [ADRs](./decisi
 - **GDPR right to erasure:** not built. The conflict with retention is in [erasure and open decisions](./data/erasure-and-open-decisions.md). P22 only stops premature deletion of signed records.
 - **Retention:** Azure immutability, per-company retention and container isolation are designed but not built. See [retention and immutability](./data/retention-and-immutability.md).
 - **Privacy policy** (`src/app/privacy/page.tsx`): keep in sync with new personal data or sub-processors. Have it reviewed by someone qualified before external customers.
+- **Terms** (`src/app/terms/page.tsx`): a draft. Fill the gaps and have it reviewed before sign-up opens.
 - **Certified e-signatures:** confirm with Simon whether any H&S standard needs them, versus the audit trail. See [ADR-004](./decisions/004-electronic-signing-audit-trail.md).
 
 ## Role model
 
-- Role assignments must be tenant-scoped once multi-tenancy is built ([ADR-003](./decisions/003-five-fixed-roles.md), [ADR-007](./decisions/007-multi-tenancy-shared-database.md)).
+- Three roles: `Platform Admin` (Owner admin), `Customer Admin` and `Customer User`. Customer Users get company permissions as tick boxes, set by a Customer Admin. See [ADR-016](./decisions/016-company-is-the-tenant.md).
 - `Read-only`/`Auditor` role: deferred until a concrete use case.
 
 ## Multi-tenancy
 
-Not built. **Do not build ahead of need.** See [ADR-007](./decisions/007-multi-tenancy-shared-database.md).
+Each `CustomerCompany` is the tenant. Company routes take the company id from the session through `requireCompany()`, and `route-guards.test.ts` fails if a route has no guard. See [ADR-016](./decisions/016-company-is-the-tenant.md).
+
+- Postgres row-level security is not used. Enforcement is in application code and tests.
 
 ## Deployment
 
 - No staging environment. Consider a `staging` branch between `dev` and `main` if release risk justifies it.
+- Terraform has not been applied for the AI model capacity and sign-up settings. See [provisioning](./infrastructure/provisioning.md#ai-and-sign-up-settings).

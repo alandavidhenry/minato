@@ -23,7 +23,7 @@ Document management platform: **Next.js 16 App Router**, **Azure** backend.
 
 - **Neon PostgreSQL via Prisma**: all relational data. Client `src/generated/prisma/`, singleton `src/lib/prisma.ts`.
 - **Azure Blob Storage**: files. **Azure Table Storage**: `activityLogs` only.
-- **Better Auth** (email and password, Prisma adapter): `src/lib/auth.ts`. Session helpers `src/lib/session.ts` (server) and `src/lib/auth-client.ts` (client). Roles in `src/types/rbac.ts`.
+- **Better Auth** (email and password, Prisma adapter): `src/lib/auth.ts`. Session helpers `src/lib/session.ts` (server) and `src/lib/auth-client.ts` (client). Roles in `src/types/rbac.ts`: `Platform Admin` (the Minato team, shown as Owner admin), `Customer Admin` and `Customer User`. Each `CustomerCompany` is a tenant. Company routes take the company id from the session through `requireCompany()` in `src/lib/access.ts`, never from the request.
 - **Azure Communication Services** email (`src/lib/email.ts`). **Gotenberg** for Word→PDF. **Azure AI Foundry** for comprehension-question suggestions.
 
 Patterns:
@@ -59,9 +59,11 @@ Patterns:
 
 ## Business context
 
-Health and safety document management platform. Primary user: a small H&S consultancy (Simon), serving up to 100 client businesses. Alan is the sole developer. Future: market to other H&S companies (SaaS).
+Minato is a health and safety document management SaaS, sold by its two owners, Alan and Simon. Each customer company is a tenant, and its own Customer Admins run its users, files and risk assessments. Alan is the sole developer.
 
-Core model: **Templates** (reusable H&S documents, comprehension questions, versioning) → **Assignments** (to individuals or companies, job-role filtering, versions) → **Completions** (signed, immutable PDF with audit trail).
+The focus is **AI-drafted risk assessments**. A company drafts one with AI from the library, then a person rates and completes it, and workers read it, tick that they have read it, answer comprehension questions and sign. Comprehension questions stay for sign-off. Other form types stay as they are.
+
+Core model: **Templates** (reusable H&S documents, risk assessments, comprehension questions, versioning) → **Assignments** (to individuals or companies, job-role filtering, versions) → **Completions** (signed, immutable PDF with audit trail).
 
 Open items: see [`docs/future-considerations.md`](docs/future-considerations.md). Product plan: [`docs/roadmap/`](docs/roadmap/core-gaps.md).
 

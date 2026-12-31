@@ -1,6 +1,8 @@
 # Minato
 
-A Health & Safety document management platform built with Next.js 16 App Router, Azure Blob Storage, and Azure Table Storage. Supports file browsing, upload, versioning, sharing, document scanning, and role-based access control.
+A Health & Safety SaaS product built with Next.js 16 App Router, PostgreSQL and Azure. Each customer company has its own private space, where it drafts risk assessments (from a library, from a blank page or with AI), assigns them and other documents to its staff, and keeps their signed records.
+
+Detailed docs start at [docs/index.md](docs/index.md).
 
 ## How It Works
 
@@ -54,12 +56,16 @@ The platform collates all sign-offs and produces a report showing who has comple
 
 When a document is revised, the Client Administrator uploads the new version. The system repeats from step 1, adding the new version to the index while retaining all previous version records.
 
+### Risk Assessments
+
+A risk assessment is written in the app instead of uploaded. An AI draft leaves every rating blank: a named person rates each hazard and completes it before it can be assigned. Steps 2 to 7 are then the same, and the signed record includes the risk assessment itself. Later edits become a new version when they are completed.
+
 ### Administrator Responsibilities
 
 The Client Administrator is responsible for:
 
 - Uploading and managing documents
-- Maintaining the employee list (name, email if applicable, job role)
+- Maintaining the employee list (name, email if applicable, job role) and what each person may do
 - Assigning documents to the correct job roles or individuals
 - Configuring reminder notifications
 
@@ -166,6 +172,7 @@ npm run test:watch   # Run tests in watch mode
 npm run test:coverage # Run tests with coverage report
 npm run test:e2e     # Run Playwright end-to-end tests
 npm run test:e2e:ui  # Run Playwright tests in UI mode
+npm run start        # Start the production server
 npm run docker:up    # Start local Postgres, Azurite and Gotenberg
 npm run docker:down  # Stop them
 npm run docker:logs  # Tail their logs
@@ -207,7 +214,7 @@ There are three roles. The stored values are `Platform Admin`, `Customer Admin` 
 
 ### End-to-end tests (Playwright)
 
-`e2e/` covers the core user journeys against a real running app — sign-in (valid/invalid credentials, unauthenticated redirects), the Admin portal (dashboard KPIs, sidebar navigation, company list), template creation and version publishing, assignment creation, the full customer sign-off flow (form fields, comprehension question, declaration, signature, password re-entry), Customer/Customer Admin landing pages, and the public kiosk sign-off page. Unlike the Vitest suite, these need `npm run docker:up` (Postgres, Azurite, Gotenberg), a migrated + seeded database, and the app running.
+`e2e/` covers the core user journeys against a real running app — sign-in (valid/invalid credentials, unauthenticated redirects), the Admin portal (dashboard KPIs, sidebar navigation, company list), template creation and version publishing, assignment creation, the full customer sign-off flow (form fields, comprehension question, declaration, signature, password re-entry), Customer/Customer Admin landing pages, the public kiosk sign-off page, a risk assessment from blank page to signed record, and checks that one company cannot reach another's data. Unlike the Vitest suite, these need `npm run docker:up` (Postgres, Azurite, Gotenberg), a migrated + seeded database, and the app running.
 
 ```bash
 npm run docker:up
@@ -215,7 +222,7 @@ npx prisma migrate deploy
 node scripts/create-storage-container.js
 node scripts/seed-admin.js <password> "Your Name"   # owner admin — see .env.local's DEFAULT_ADMIN_EMAIL
 npm run db:seed                                     # sample companies/templates/assignments
-npm run dev                                         # or: npm run build && npm run start
+npm run dev                                         # or a production build started with AUTH_RATE_LIMIT=off
 
 E2E_ADMIN_EMAIL=<your_admin_email> E2E_ADMIN_PASSWORD=<password> npm run test:e2e
 ```
@@ -250,7 +257,7 @@ To release to production: go to **GitHub → Releases → Draft a new release**,
 
 Azure resources are defined with Terraform in `infrastructure/`. See [`docs/infrastructure/provisioning.md`](docs/infrastructure/provisioning.md) for provisioning steps.
 
-**Terraform version:** 1.15+ required.
+**Terraform version:** 1.16+ required.
 
 Modules:
 
@@ -259,6 +266,7 @@ Modules:
 - `key_vault` — Key Vault for secrets
 - `app_service` — App Service plan and web app (Docker)
 - `document_intelligence` — Azure AI Document Intelligence
+- `ai_foundry` — Azure AI Foundry models for comprehension questions and risk assessment drafts
 - `communication_service` — Azure Communication Services for email
 - `gotenberg` — Azure Container App (Consumption plan) running Gotenberg, converts uploaded Word documents to PDF; locked down with basic auth rather than VNet-isolated, since the App Service Plan is on the Free (F1) SKU (see [ADR-009](docs/decisions/009-gotenberg-container.md) for the tradeoff)
 

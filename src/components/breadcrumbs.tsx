@@ -24,6 +24,7 @@ const ROUTE_LABELS: Record<string, string> = {
   '/customer/admin/completions': 'Team Compliance',
   '/customer/admin/templates': 'Company Templates',
   '/customer/admin/risk-assessments': 'Risk assessments',
+  '/customer/admin/risk-assessments/new': 'Draft with AI',
   '/customer/admin/users': 'Users',
   '/customer/files': 'Files'
 }

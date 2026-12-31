@@ -2,6 +2,8 @@
 
 Drafted on 2026-12-07. Updated on 2026-12-17 with decisions D1–D12 (see the end). Evidence: [competitor review](./competitor-review.md). This is a proposal until it is agreed with Simon. Once agreed, it replaces [phases](./phases.md).
 
+**Status (2026-12-31):** each section below says what is built. Most of Workstream 1 is built, and so is Workstream 4 apart from billing. Open gaps are in [future considerations](../future-considerations.md). Each company is a tenant ([ADR-016](../decisions/016-company-is-the-tenant.md)).
+
 ## Positioning
 
 Evotix and EcoOnline are broad EHS suites. They sell to mid-market and enterprise buyers, on 36-month contracts, with £4k–£8k onboarding fees and implementations measured in weeks or months. Minato does not try to match their breadth. It wins on four things:
@@ -70,12 +72,13 @@ A consultant can complete an RA on a client's behalf, in which case the consulta
   - Extend the snapshot type in `TemplateVersionHistory` with `riskAssessment?`.
   - Extend `diffTemplateSnapshots` to diff hazard rows by `id`.
   - Library RAs get no assessor. They carry a 12-month library review date, so the consultancy reviews its own content once a year (D12). Company RAs use the review period the user enters (D5).
-- **Company copies** record `derivedFromTemplateId` and `derivedFromVersion` (see 1.5).
+- **Company copies** link to their library RA with `copiedFromId` (see 1.5).
 - **Control bank.** A `ControlSuggestion` table stores hazard text, control text and the source reference, and is searchable with a `tsvector` column. It is seeded from current and archived RAs (1.2) and powers the suggestions in 1.6.
 - **Decided:** RA content is JSON on the template ([ADR-015](../decisions/015-risk-assessment-content-as-json.md)).
 - **Built (2026-12-17):** the `riskAssessment` column and migration, types, `src/lib/risk-matrix.ts` (default matrix, scoring, banding, shape guard, completion checks) and hazard diffs.
   - The assessor and date are one `assessment` block (`assessedById`, `assessedByName`, `assessedAt`), set on completion.
-  - Still to do: the `--risk-*` colour tokens (with the read view), `derivedFromTemplateId` and `derivedFromVersion` (1.5), the control bank (1.2 and 1.6), and per-tenant matrix settings.
+  - The `--risk-*` colour tokens are in `globals.css`. Copies link to their library RA with `copiedFromId`, but the library version is not stored.
+  - Still to do: the control bank (1.2 and 1.6), and per-tenant matrix settings.
 
 ### 1.2 Import the 859 Word risk assessments (effort M)
 
@@ -149,16 +152,15 @@ A consultant can complete an RA on a client's behalf, in which case the consulta
 
 - A shared `RiskAssessmentView` component renders the header, notices and hazard table. A completed RA also shows its 5×5 scores as coloured band cells built from semantic tokens (no palette classes), with a matrix legend.
 - Library RAs show hazards and controls with an "Unrated – complete for your company to rate" state.
-- **Built 2026-12-24:** `RiskAssessmentView` (`src/components/risk-assessment/`), with its helpers in `src/lib/risk-assessment-view.ts`. It shows in the admin template preview only. Still to do: the other screens listed above, and a browser check of the phone and print layouts.
-- Used in the admin preview, the library browser, customer documents, the kiosk and assignment sign-off.
+- **Built 2026-12-24:** `RiskAssessmentView` (`src/components/risk-assessment/`), with its helpers in `src/lib/risk-assessment-view.ts`. It now shows in the admin template preview, the library preview and the worker sign-off pages. Still to do: a browser check of the phone and print layouts.
 - Responsive: on a phone each hazard becomes a stacked card, with no sideways scrolling. A print stylesheet makes browser printing work.
 
 ### 1.4 Formatted PDF export (effort M)
 
 - `src/lib/pdf/risk-assessment-pdf.tsx`, using React-PDF ([ADR-005](../decisions/005-pdf-react-pdf.md)). Landscape A4.
 - Each page repeats the header block and table headings. A completed RA's PDF adds a 5×5 matrix key.
-- Footer: reference, version, review date (company RAs only) and "Page X of Y". The tenant logo goes in the header.
-- **Built 2026-12-27:** `generateRiskAssessmentPDF` in `src/lib/pdf/risk-assessment-pdf.tsx` on the new layout (D23 and the 2026-12-27 refinement). Header block and table headings repeat. Only Total risk is coloured, using hex values of the `--risk-*` tokens, since React-PDF cannot read oklch. The matrix key is added when any hazard is rated. Still to do: an API route and per-version caching, the tenant logo, and a visual check of the layout.
+- Footer: reference, version, review date (company RAs only) and "Page X of Y". The tenant logo goes in the header. The 2026-12-27 refinement removed the footer (see the end).
+- **Built 2026-12-27:** `generateRiskAssessmentPDF` in `src/lib/pdf/risk-assessment-pdf.tsx` on the new layout (D23 and the 2026-12-27 refinement). Header block and table headings repeat. Only Total risk is coloured, using hex values of the `--risk-*` tokens, since React-PDF cannot read oklch. The matrix key is added when any hazard is rated. The route is `/api/customer/admin/risk-assessments/[id]/pdf`. Still to do: per-version caching, the tenant logo, and a visual check of the layout.
 - Library RA PDFs are clearly marked as generic templates, not completed assessments.
 - PDFs are generated on demand and cached per template version. The signed completion PDF embeds the exact RA content that was signed.
 
@@ -166,12 +168,12 @@ A consultant can complete an RA on a client's behalf, in which case the consulta
 
 **Who can edit** (D4). Enforced in API routes as well as the UI.
 
-| Who                                                                  | Can edit                                                                                             |
-| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Platform Admin, Tenant Admin                                         | Library RAs, through the existing publish and version flow. Any company RA, on the company's behalf. |
-| Customer Admin                                                       | Their own company's RAs.                                                                             |
-| Customer User with the new `canEditRiskAssessments` flag (a manager) | Their own company's RAs. The flag is granted by a Customer Admin or a Tenant Admin.                  |
-| Everyone else                                                        | Read-only.                                                                                           |
+| Who                                                     | Can edit                                                                                             |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Platform Admin                                          | Library RAs, through the existing publish and version flow. Any company RA, on the company's behalf. |
+| Customer Admin                                          | Their own company's RAs.                                                                             |
+| Customer User with the `ra:edit` permission (a manager) | Their own company's RAs. Customer Admins tick it in the company permissions.                         |
+| Everyone else                                           | Read-only.                                                                                           |
 
 **How a company uses an RA.**
 
@@ -185,14 +187,20 @@ A consultant can complete an RA on a client's behalf, in which case the consulta
 - Each rating uses a likelihood picker and a severity picker that show the score and band colour live.
 - Keyboard flow: Tab moves to the next cell, and Enter adds a row.
 - Drafts autosave, and changes after completion use the existing change-reason flow.
-- **Built 2026-12-31 (partly):** Customer Admins pick a library RA on `/customer/admin/risk-assessments` and choose "Use for my company", which makes an unrated copy (`companyCopyContent`). The editor at `/customer/admin/risk-assessments/[id]` rates each hazard (initial and residual) and edits all text, with a Save button. Not yet: the manager flag, completion, autosave and the library diff (see future considerations).
+- **Built:** Customer Admins, and users with `ra:edit`, pick a library RA on `/customer/admin/risk-assessments` and choose "Use for my company", which makes an unrated copy (`companyCopyContent`). A blank RA can also be started. The editor at `/customer/admin/risk-assessments/[id]` rates each hazard (initial and residual) and edits all text, with a Save button. "Complete RA" checks the ratings, location and review period, and needs `ra:approve`. Completed RAs can be assigned. Workers read the RA and tick "I have read" before the questions and signature.
+- **Not yet:** autosave (the editor saves on a button), and the "Library updated" diff (see future considerations).
 
 ### 1.6 Library scale and speed (effort M)
 
-- Add server-side search over title, reference and hazard text, plus category and sub-group filters and pagination. Fix the existing gap where `/customer/admin/templates` has no search.
-- **Control suggestions without AI.** While someone types a hazard, suggest controls from the control bank, which holds about 8,100 current hazard rows plus the new controls from the archive. This is quick and free.
+- **Built:** server-side search for the RA library, over title, reference and hazard text, with pages (Postgres full-text index `DocumentTemplate_ra_search_idx`).
+- **Still to do:** category and sub-group filters, and the gap where `/customer/admin/templates` has no search.
+- **Control suggestions without AI.** While someone types a hazard, suggest controls from the control bank, which holds about 8,100 current hazard rows plus the new controls from the archive. This is quick and free. **Not built:** the control bank.
 
-### 1.7 Future: AI drafts a new RA when the library has none (effort M–L)
+### 1.7 AI drafts a new RA when the library has none (effort M–L)
+
+**Built, partly.** `src/lib/risk-assessment-draft.ts` drafts from a brief, with about five similar library RAs as examples (found by full-text search), plus the company's own completed RAs. Ratings are left blank, and a person rates and completes the draft. Usage is counted per company per month against the plan (`src/lib/entitlements.ts`). Not yet: quality checked with a real model (see future considerations).
+
+The steps below are the design.
 
 1. A search finds no match, and the user sees "Draft with AI".
 2. The user enters a short task description.
@@ -212,7 +220,7 @@ The same pipeline later turns any uploaded Word or PDF document into a structure
 ## Workstream 3: Close the core gaps small clients need
 
 1. Training / sign-off matrix with XLSX and PDF export (S–M).
-2. Bulk user import and leavers (S–M).
+2. Bulk user import and leavers (S–M). Deactivation is built; bulk import and a leavers status are not.
 3. Certificate records with expiry (M).
 4. A sector starter library (S).
 
@@ -220,7 +228,7 @@ Later, and only on demand: lightweight inspections, then corrective actions, the
 
 ## Workstream 4: SaaS foundations (before charging anyone except Simon)
 
-As in [SaaS and pricing](./saas-and-pricing.md): multi-tenancy enforcement, entitlements, Stripe billing, self-serve signup with the seeded library, legal pages and a DPA, and moving off the free infrastructure tiers. The library can be offered to every tenant (D9), so this is the only blocker to selling it.
+As in [SaaS and pricing](./saas-and-pricing.md). Built: multi-tenancy, entitlements (trial and full plans), self-serve sign-up (off until `SIGNUP_ENABLED`) and draft legal pages. Not built: Stripe billing, the seeded starter library for new companies, a DPA, and moving off the free infrastructure tiers. The library can be offered to every tenant (D9), so billing and the legal review are the blockers to selling it.
 
 ## Sequence
 
@@ -233,6 +241,8 @@ As in [SaaS and pricing](./saas-and-pricing.md): multi-tenancy enforcement, enti
 | 5    | AI-drafted RAs, then AI document-to-form.                                                                                  | 1.7                |
 
 Each item goes through the `/feature` loop: types, tests, implementation, `npm run checks`, then docs.
+
+**Status at 2026-12-31:** step 1 is mostly built (the read view needs a browser check). Step 2 is mostly built: the control bank and the library diff are not, and P25 approval is not yet opt-in. Step 3 is not started. Step 4 is partly built: sign-up and plans are built, Stripe is not. Step 5 is partly built: AI drafts are built, but their quality is not yet tested with a real model.
 
 ## Decisions (agreed 2026-12-17)
 

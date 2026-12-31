@@ -16,6 +16,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { PasswordInput } from '@/components/ui/password-input'
 import { signInWithEmail } from '@/lib/auth-client'
+import { safeCallbackPath } from '@/lib/callback-path'
 
 // Codes from the session guard. Anything else stays vague.
 const BLOCKED_MESSAGES: Record<string, string> = {
@@ -26,7 +27,7 @@ const BLOCKED_MESSAGES: Record<string, string> = {
 
 function SignInContent({ signUpEnabled }: { readonly signUpEnabled: boolean }) {
   const searchParams = useSearchParams()
-  const callbackUrl = searchParams.get('callbackUrl') ?? '/'
+  const callbackUrl = safeCallbackPath(searchParams.get('callbackUrl'))
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [isLoading, setIsLoading] = useState(false)
@@ -42,8 +43,10 @@ function SignInContent({ signUpEnabled }: { readonly signUpEnabled: boolean }) {
 
       if (result.error) {
         setError(
-          BLOCKED_MESSAGES[result.error.code ?? ''] ??
-            'Invalid email or password'
+          result.error.status === 429
+            ? 'Too many attempts. Wait a moment, then try again.'
+            : (BLOCKED_MESSAGES[result.error.code ?? ''] ??
+                'Invalid email or password')
         )
       } else {
         window.location.href = callbackUrl

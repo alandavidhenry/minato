@@ -2,25 +2,25 @@
 
 ## Phase 0 prerequisites (before charging anyone)
 
-None is customer-visible. All of them block a subscription launch.
+None is customer-visible. Every item not marked built still blocks a subscription launch.
 
-1. **Multi-tenancy enforcement.** `tenantId` exists but is not enforced. Scope every query, consider Postgres RLS as a backstop, put tenant context in the JWT. The largest and riskiest piece. Cross-tenant access tests on every route. See [ADR-007](../decisions/007-multi-tenancy-shared-database.md).
-2. **Self-serve signup and onboarding wizard.** Create tenant, choose consultancy or single business, seed starter templates, invite users, send a sample assignment.
-3. **Billing (Stripe).** Subscriptions, hosted checkout, customer portal, webhooks → `Tenant.plan` and `subscriptionStatus`, trials, Stripe Tax for UK VAT.
-4. **Entitlements.** `getEntitlements(tenantId)` returns limits and flags. Checked authoritatively in API routes, and in the UI for hiding or upselling. Usage counters: workers, companies, AI calls, SMS, storage.
-5. **Downgrade and cancellation rules.** Never delete or lock away signed records (§6.4).
-6. **White-labelling** (consultancy tier): logo, brand colour (override `--brand`), email sender name, later custom domain.
-7. **Infrastructure off free tiers.** F1 (60 CPU-min/day), Neon free and 100 emails/day will not survive paying customers. Budget B1, paid Neon (or Flexible Server), and ACS pay-as-you-go. Estimate cost per tenant.
-8. **Legal and trust:** terms, privacy policy, DPA (employee personal data), sub-processor list (Azure, Neon, Stripe, AI provider), cookie notice.
-9. **Operations:** error monitoring (Sentry or App Insights), status page, help or knowledge base, changelog, full data export on cancellation.
+1. **Multi-tenancy enforcement. Built.** Each `CustomerCompany` is a tenant. Company routes take the company id from the session through `requireCompany()`, and `route-guards.test.ts` fails if a route has no guard. Cross-company tests are in `e2e/tenancy.spec.ts`. Postgres row-level security is not used. See [ADR-016](../decisions/016-company-is-the-tenant.md) and [ADR-007](../decisions/007-multi-tenancy-shared-database.md).
+2. **Self-serve signup. Partly built.** `/auth/signup` emails a set-password link, and it is off unless `SIGNUP_ENABLED=true`. New companies start on the `trial` plan. The onboarding wizard (choose consultancy or single business, seed starter templates, invite users, send a sample assignment) is not built.
+3. **Billing (Stripe). Not built.** Subscriptions, hosted checkout, customer portal, webhooks, trials, Stripe Tax for UK VAT. An owner admin sets each company's plan by hand.
+4. **Entitlements. Partly built.** `src/lib/entitlements.ts` gives the `trial` and `full` plans. Trial: 5 AI drafts and 20 question suggestions a calendar month, and up to 10 library copies held. Full: 50 and 200 a month, and no copy limit. Counted in `AiGeneration`, and failed calls do not count. Worker, company, SMS and storage limits are not built.
+5. **Downgrade and cancellation rules. Not built.** Never delete or lock away signed records (§6.4).
+6. **White-labelling** (consultancy tier): logo, brand colour (override `--brand`), email sender name, later custom domain. **Not built.**
+7. **Infrastructure off free tiers. Not built.** F1 (60 CPU-min/day), Neon free and 100 emails/day will not survive paying customers. Budget B1, paid Neon (or Flexible Server), and ACS pay-as-you-go. Estimate cost per tenant.
+8. **Legal and trust. Partly built.** `/terms` is a draft with `[to be added]` gaps, and `/privacy` is updated. Both need review by someone qualified before sign-up opens. The DPA (employee personal data), sub-processor list (Azure, Neon, Stripe, AI provider) and cookie notice are not built.
+9. **Operations. Not built.** Error monitoring (Sentry or App Insights), status page, help or knowledge base, changelog, full data export on cancellation.
 
 ## Subscription model
 
-**Buyers:** _consultancies_ (manage many client companies, may bundle into retainers) and _direct businesses_ (one company). Both are a `Tenant` with a plan. A direct business is a tenant whose plan allows one company. One product, not two.
+**Buyers:** _consultancies_ (manage many client companies, may bundle into retainers) and _direct businesses_ (one company). Today each company is its own tenant with a `trial` or `full` plan (ADR-016). A consultancy account that holds many client companies would need a level above the company, and it is not built. One product, not two.
 
 **Value metric:** per-user pricing punishes the no-email workforce Minato suits best. Price by **active worker bands** (direct) and **client company bands** (consultancy). Admin seats stay generous.
 
-**Tiers (placeholders, to validate with Simon and prospects, not researched prices):**
+**Tiers (placeholders, to validate with Simon and prospects, not researched prices).** The limits built today are the `trial` and `full` plans in `src/lib/entitlements.ts`. This table is still a proposal:
 
 |                                                                                              | Free             | Essentials     | Professional     | Consultancy                   | Enterprise                  |
 | -------------------------------------------------------------------------------------------- | ---------------- | -------------- | ---------------- | ----------------------------- | --------------------------- |

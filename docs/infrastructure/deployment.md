@@ -29,4 +29,6 @@ Two routes, deliberately split:
 
 ## Reminders workflow
 
-`.github/workflows/reminders.yml` calls `GET /api/cron/reminders` daily at 08:00 UTC, using the `prod` environment and `CRON_SECRET`.
+`.github/workflows/reminders.yml` calls `GET /api/cron/reminders` with the `Production` environment and `CRON_SECRET`. The daily schedule (08:00 UTC) is **commented out**, so the workflow runs only when started by hand (`workflow_dispatch`). Until the schedule is uncommented, nothing sends reminders, and sign-ups that were never finished are not deleted.
+
+The cron route does four jobs: assignment reminders, template review reminders, recurring sign-off renewals and deleting abandoned sign-ups. To turn the schedule on, uncomment the `schedule` block in `reminders.yml`.

@@ -16,7 +16,7 @@ Researched on 2026-12-07.
 - **Completions:** declaration and drawn signature. Immutable signed PDF with IP and user agent recorded. "Valid until" date.
 - **Reporting:** compliance KPI dashboard, outstanding and overdue lists, CSV/XLSX export, and an activity log with filters and CSV export.
 - **Multi-client:** one consultancy manages many client companies. Customer Admins get scoped completions and their own self-serve templates.
-- **Not built:** incidents, inspections, actions, training matrix, certificates, bulk import, leavers, API, SSO, native app, multi-tenancy, billing.
+- **Not built:** incidents, inspections, actions, training matrix, certificates, bulk import, leavers (deactivation only), API, SSO, native app, billing. Each company is a tenant, and sign-up is built but off.
 
 ## 2. Competitor profiles
 

@@ -10,14 +10,14 @@ infrastructure/
 └── modules/
     ├── resource_group/  key_vault/  storage/  app_service/
     ├── document_intelligence/  communication_service/  gotenberg/
-    ├── ai_foundry/            # comprehension questions (infra only)
+    ├── ai_foundry/            # comprehension questions and risk-assessment drafts
     ├── postgres_flexible_server/  # scaffolded, NOT wired in
     └── minato/                # composition module
 ```
 
 ## First-time setup (new Azure account)
 
-**Prerequisites:** Terraform ≥ 1.11; Azure CLI logged in to the target account; GitHub PAT with `read:packages` (GHCR pulls); Neon connection string.
+**Prerequisites:** Terraform ≥ 1.16; Azure CLI logged in to the target account; GitHub PAT with `read:packages` (GHCR pulls); Neon connection string.
 
 **Azure CLI login** (if the browser dialog picks the wrong account):
 
@@ -64,7 +64,7 @@ Add federated credentials for `repo:alandavidhenry/minato:environment:Developmen
   - `ARM_CLIENT_ID`, `ARM_TENANT_ID`, `ARM_SUBSCRIPTION_ID`: the service principal from step 3.
   - `DATABASE_URL`: that environment's Neon connection string.
   - `GHCR_PAT`: a token with `read:packages`. Terraform uses it as `github_token` so App Service can pull the image.
-  - `CRON_SECRET`: `terraform output -raw cron_secret`. Only `reminders.yml` (Production) reads it.
+  - `CRON_SECRET`: `terraform output -raw cron_secret`. Only `reminders.yml` (Production) reads it. Its daily schedule is commented out, so the cron runs only when started by hand (see [deployment](./deployment.md#reminders-workflow)).
 - Variables:
   - `BETTER_AUTH_URL`: `terraform output -raw app_service_url`.
   - `AZURE_APP_NAME`: `terraform output -raw app_service_name`.
@@ -92,6 +92,16 @@ terraform plan
 ```
 
 Apply locally with the SP's credentials, not your admin account (see [operations](./operations.md#key-vault-rbac)).
+
+## AI and sign-up settings
+
+**Terraform has not been applied for these settings.** They exist in code only until a plan and apply run in each environment.
+
+- **`ai_foundry.risk_assessment_model`** (optional, in `ai_foundry` in each `terraform.tfvars`): a second model deployment, `risk-assessments`, for drafting risk assessments. It takes `name`, `version` and `capacity`, and capacity defaults to 50 (50,000 tokens a minute). A draft can use about 20,000 tokens, so keep capacity well above that. If it is not set, drafts use the question model.
+- **`ai_foundry.model_capacity`** (default 1, about 1,000 tokens a minute) sizes the question deployment. `terraform.tfvars` does not set it, so the question model has only 1 unit today. That is too low for drafting, so set `risk_assessment_model` before drafts are used. Capacity applies to the pinned regional SKUs only; the default `GlobalStandard` SKU is pay-per-token.
+- **`signup_enabled`** (top-level, default `false`): turns on self-serve sign-up at `/auth/signup`, which sets `SIGNUP_ENABLED`. Keep it `false` until `/terms` has been reviewed (steps in [operations](./operations.md#turning-on-sign-up)).
+
+The app reads `AI_FOUNDRY_RA_DEPLOYMENT_NAME` and falls back to `AI_FOUNDRY_DEPLOYMENT_NAME`. Terraform sets both.
 
 ## What Terraform manages
 

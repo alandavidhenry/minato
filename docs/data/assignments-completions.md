@@ -2,6 +2,7 @@
 
 ## Assignment
 
+- Company routes assign only the company's own templates (`getAssignableTemplate`). Customer Admins may assign any of them. Others with `ra:approve` may assign its risk assessments only.
 - `userId?`: set = individual assignment. Null = company-wide.
 - `dueDate?`, `targetJobRoles Json?` (string array).
 - `templateVersion Int @default(1)`: snapshot at creation. Partial unique indexes include it.
@@ -14,6 +15,8 @@
 
 - `signedById`, `signedAt`, `validUntil` (`signedAt + recurrenceMonths`, null = never expires), `signerIp` and `signerUserAgent` (captured on both the customer and kiosk routes, non-fatal if absent).
 - `submittedBlobPath` / `submittedOriginalBlobPath` / `submittedFileName`: fill-and-return submissions (P19). Null for form and read-only templates.
+- Only customer roles sign (`requireSigner`). Owner admins cannot, even in support.
+- Risk assessments: the signer reads the RA and ticks "I have read this risk assessment" before the questions and signature. The RA is appended to the signed PDF.
 - The signed PDF is immutable. Its blob path is never rewritten. It prints "Valid until" and the template review date.
 
 ## Key functions
