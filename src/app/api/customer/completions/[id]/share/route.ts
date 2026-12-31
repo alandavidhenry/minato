@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 
 import { getCompletionById } from '@/lib/completion-records'
 import { getServerSession } from '@/lib/session'
+import { parseShareDays } from '@/lib/share-expiry'
 import { generateSasToken } from '@/lib/storage'
 import { CUSTOMER_ROLES } from '@/types/rbac'
 
@@ -22,12 +23,9 @@ export async function GET(
     return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
   }
 
-  const expirationDaysParam = request.nextUrl.searchParams.get('expirationDays')
-  let expirationDays = 7
-  if (expirationDaysParam) {
-    const parsed = parseInt(expirationDaysParam)
-    if (!isNaN(parsed) && parsed > 0) expirationDays = parsed
-  }
+  const expirationDays = parseShareDays(
+    request.nextUrl.searchParams.get('expirationDays')
+  )
 
   try {
     const { id } = await params

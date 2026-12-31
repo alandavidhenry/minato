@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 
 import { logActivity, ActivityType } from '@/lib/activity-logger'
+import { canAccessPath } from '@/lib/file-access'
 import { getFileManager } from '@/lib/file-system'
 import { getServerSession } from '@/lib/session'
 
@@ -18,6 +19,10 @@ export async function GET(request: NextRequest) {
         { error: 'Document name is required' },
         { status: 400 }
       )
+    }
+
+    if (!canAccessPath(session.user, name, 'read')) {
+      return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
     }
 
     // Use file manager to generate download URL

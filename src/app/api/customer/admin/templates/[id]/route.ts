@@ -5,6 +5,7 @@ import {
   getDocumentTemplateById,
   updateDocumentTemplate
 } from '@/lib/document-templates'
+import { isAllowedTemplateBlobPath } from '@/lib/file-access'
 import { isValidReviewPeriod } from '@/lib/review-dates'
 import { getServerSession } from '@/lib/session'
 import { getUserById } from '@/lib/user-database'
@@ -76,10 +77,31 @@ export async function PATCH(
 
   try {
     const { id } = await params
-    const { response } = await getOwnedTemplateOrResponse(id, companyId)
+    const { template, response } = await getOwnedTemplateOrResponse(
+      id,
+      companyId
+    )
     if (response) return response
 
     const updates = await request.json()
+
+    const pathFields = [
+      'sourceDocBlobPath',
+      'sourceDocOriginalBlobPath',
+      'blobPath'
+    ] as const
+    const pathsAllowed = pathFields.every((field) =>
+      isAllowedTemplateBlobPath(updates[field], {
+        companyId,
+        current: template[field]
+      })
+    )
+    if (!pathsAllowed) {
+      return NextResponse.json(
+        { error: 'Invalid document path' },
+        { status: 400 }
+      )
+    }
 
     if (
       updates.reviewPeriodMonths !== undefined &&

@@ -3,6 +3,7 @@ import { BlobServiceClient } from '@azure/storage-blob'
 import { NextRequest, NextResponse } from 'next/server'
 
 import { logActivity, ActivityType } from '@/lib/activity-logger'
+import { canAccessPath } from '@/lib/file-access'
 import { getServerSession } from '@/lib/session'
 import {
   parseFileName,
@@ -39,6 +40,20 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    // Determine the full path including folder if specified
+    const basePath = folderPath ? `${folderPath}/` : ''
+
+    const canWrite = (path: string) =>
+      canAccessPath(session.user, path, 'write')
+
+    // Check before the existence lookup below touches storage
+    if (
+      !canWrite(`${basePath}${file.name}`) ||
+      (originalFileName && !canWrite(originalFileName))
+    ) {
+      return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
+    }
+
     // Convert file to buffer
     const arrayBuffer = await file.arrayBuffer()
     // Convert ArrayBuffer to Buffer
@@ -53,9 +68,6 @@ export async function POST(request: NextRequest) {
     )
 
     let fileName = file.name
-
-    // Determine the full path including folder if specified
-    const basePath = folderPath ? `${folderPath}/` : ''
 
     if (isNewVersion && originalFileName) {
       // This is a new version of an existing file
@@ -81,6 +93,11 @@ export async function POST(request: NextRequest) {
 
     // Construct the full path including any folder
     const fullPath = `${basePath}${fileName}`
+
+    // The versioned name is what gets written, so check it too
+    if (!canWrite(fullPath)) {
+      return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
+    }
 
     const uploadBlobClient = containerClient.getBlockBlobClient(fullPath)
     await uploadBlobClient.uploadData(buffer, {

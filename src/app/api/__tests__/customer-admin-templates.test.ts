@@ -252,8 +252,9 @@ describe('POST /api/customer/admin/templates', () => {
         title: 'Fire Safety Policy',
         sourceType: 'upload',
         uploadMode: 'fill-and-return',
-        sourceDocBlobPath: 'template-uploads/v1/source.pdf',
-        sourceDocOriginalBlobPath: 'template-uploads/v1/source-original.docx',
+        sourceDocBlobPath: 'template-uploads/company-company_123/v1/source.pdf',
+        sourceDocOriginalBlobPath:
+          'template-uploads/company-company_123/v1/source-original.docx',
         sourceDocFileName: 'Fire Safety Policy.docx'
       }
     )
@@ -263,8 +264,9 @@ describe('POST /api/customer/admin/templates', () => {
       expect.objectContaining({
         sourceType: 'upload',
         uploadMode: 'fill-and-return',
-        sourceDocBlobPath: 'template-uploads/v1/source.pdf',
-        sourceDocOriginalBlobPath: 'template-uploads/v1/source-original.docx',
+        sourceDocBlobPath: 'template-uploads/company-company_123/v1/source.pdf',
+        sourceDocOriginalBlobPath:
+          'template-uploads/company-company_123/v1/source-original.docx',
         sourceDocFileName: 'Fire Safety Policy.docx'
       })
     )
@@ -548,8 +550,9 @@ describe('POST /api/customer/admin/templates/[id]/publish-version', () => {
       'POST',
       {
         changeReason: 'Updated fire safety procedure',
-        sourceDocBlobPath: 'template-uploads/v2/source.pdf',
-        sourceDocOriginalBlobPath: 'template-uploads/v2/source-original.docx',
+        sourceDocBlobPath: 'template-uploads/company-company_123/v2/source.pdf',
+        sourceDocOriginalBlobPath:
+          'template-uploads/company-company_123/v2/source-original.docx',
         sourceDocFileName: 'Fire Safety Policy v2.docx'
       }
     )
@@ -558,8 +561,9 @@ describe('POST /api/customer/admin/templates/[id]/publish-version', () => {
     expect(mockPublishNewVersion).toHaveBeenCalledWith(
       'template_123',
       expect.objectContaining({
-        sourceDocBlobPath: 'template-uploads/v2/source.pdf',
-        sourceDocOriginalBlobPath: 'template-uploads/v2/source-original.docx',
+        sourceDocBlobPath: 'template-uploads/company-company_123/v2/source.pdf',
+        sourceDocOriginalBlobPath:
+          'template-uploads/company-company_123/v2/source-original.docx',
         sourceDocFileName: 'Fire Safety Policy v2.docx'
       })
     )
@@ -582,5 +586,91 @@ describe('POST /api/customer/admin/templates/[id]/publish-version', () => {
       'template_123',
       expect.objectContaining({ category: 'COSHH' })
     )
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Blob path ownership
+// ---------------------------------------------------------------------------
+
+describe('template document paths', () => {
+  const FIELDS = ['sourceDocBlobPath', 'sourceDocOriginalBlobPath', 'blobPath']
+  const FOREIGN = 'template-uploads/company-company_456/v1/source.pdf'
+  const OWN = 'template-uploads/company-company_123/v9/source.pdf'
+  const CURRENT = {
+    ...BASE_TEMPLATE,
+    sourceDocBlobPath: 'template-uploads/legacy/source.pdf',
+    sourceDocOriginalBlobPath: 'template-uploads/legacy/original.docx',
+    blobPath: 'templates/legacy.pdf'
+  }
+
+  function create(body: Record<string, unknown>) {
+    return createTemplate(
+      jsonRequest('http://localhost/api/customer/admin/templates', 'POST', {
+        title: 'Policy',
+        ...body
+      })
+    )
+  }
+  function patch(body: Record<string, unknown>) {
+    return updateTemplate(
+      jsonRequest(
+        'http://localhost/api/customer/admin/templates/template_123',
+        'PATCH',
+        body
+      ),
+      params('template_123')
+    )
+  }
+  function publish(body: Record<string, unknown>) {
+    return publishVersion(
+      jsonRequest(
+        'http://localhost/api/customer/admin/templates/template_123/publish-version',
+        'POST',
+        { changeReason: 'Change', ...body }
+      ),
+      params('template_123')
+    )
+  }
+
+  beforeEach(() => {
+    mockGetServerSession.mockResolvedValue(COMPANY_ADMIN_SESSION)
+    mockGetById.mockResolvedValue(CURRENT)
+  })
+
+  describe.each(FIELDS)('%s', (field) => {
+    it.each([FOREIGN, ''])(
+      'is refused with nothing written: "%s"',
+      async (path) => {
+        for (const send of [create, patch, publish]) {
+          // POST does not accept blobPath
+          if (send === create && field === 'blobPath') continue
+          const res = await send({ [field]: path })
+          expect(res.status).toBe(400)
+          expect((await res.json()).error).toBe('Invalid document path')
+        }
+        expect(mockCreate).not.toHaveBeenCalled()
+        expect(mockUpdate).not.toHaveBeenCalled()
+        expect(mockPublishNewVersion).not.toHaveBeenCalled()
+        expect(mockCreateAssignmentsForNewVersion).not.toHaveBeenCalled()
+      }
+    )
+
+    it('accepts the company own upload', async () => {
+      expect((await patch({ [field]: OWN })).status).toBe(200)
+      expect((await publish({ [field]: OWN })).status).toBe(200)
+    })
+
+    it('accepts the unchanged current value on PATCH and publish', async () => {
+      const value = CURRENT[field as keyof typeof CURRENT]
+      expect((await patch({ [field]: value })).status).toBe(200)
+      expect((await publish({ [field]: value })).status).toBe(200)
+    })
+  })
+
+  it('does not accept the current value of a different field', async () => {
+    const res = await patch({ sourceDocBlobPath: CURRENT.blobPath })
+    expect(res.status).toBe(400)
+    expect(mockUpdate).not.toHaveBeenCalled()
   })
 })

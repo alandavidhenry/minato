@@ -614,3 +614,43 @@ describe('POST /api/signoff/[companyId]/[assignmentId]', () => {
     expect(res.status).toBe(403)
   })
 })
+
+describe('kiosk sign-off file ownership', () => {
+  const ASSIGNMENT_WITH_FILE = {
+    ...ASSIGNMENT,
+    template: {
+      ...ASSIGNMENT.template,
+      formSchema: [
+        { id: 'photo', label: 'Hazard photo', type: 'file', required: true }
+      ]
+    }
+  }
+
+  function send(blobPath: string) {
+    return completeKiosk(
+      makePostRequest('co_1', 'asgn_1', {
+        workerId: 'worker_1',
+        declarationName: 'Bob Smith',
+        signatureDataUrl: VALID_SIGNATURE,
+        formData: { photo: { blobPath, fileName: 'a.png' } }
+      }),
+      { params: Promise.resolve({ companyId: 'co_1', assignmentId: 'asgn_1' }) }
+    )
+  }
+
+  beforeEach(() => {
+    mockGetAssignmentWithTemplate.mockResolvedValue(ASSIGNMENT_WITH_FILE)
+  })
+
+  it('refuses a file that another worker uploaded', async () => {
+    const res = await send('form-uploads/asgn_1/worker_2/photo-1-a.png')
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toBe('Invalid file for: Hazard photo')
+    expect(mockCreateCompletionRecord).not.toHaveBeenCalled()
+  })
+
+  it('accepts the worker own upload', async () => {
+    const res = await send('form-uploads/asgn_1/worker_1/photo-1-a.png')
+    expect(res.status).toBe(200)
+  })
+})

@@ -2,6 +2,7 @@
 import { BlobServiceClient } from '@azure/storage-blob'
 import { NextResponse } from 'next/server'
 
+import { canAccessPath } from '@/lib/file-access'
 import { getServerSession } from '@/lib/session'
 import { parseFileName } from '@/lib/version-manager'
 
@@ -10,6 +11,10 @@ export async function GET() {
   const session = await getServerSession()
   if (!session) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
+  if (!canAccessPath(session.user, '', 'read')) {
+    return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
   }
 
   try {

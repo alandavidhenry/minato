@@ -1,6 +1,7 @@
 // src/app/api/documents/versions/route.ts
 import { NextRequest, NextResponse } from 'next/server'
 
+import { canAccessPath } from '@/lib/file-access'
 import { getDocumentVersions } from '@/lib/list-blobs'
 import { getServerSession } from '@/lib/session'
 
@@ -19,6 +20,10 @@ export async function GET(request: NextRequest) {
       { error: 'Base name is required' },
       { status: 400 }
     )
+  }
+
+  if (!canAccessPath(session.user, baseName, 'read')) {
+    return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
   }
 
   try {

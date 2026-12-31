@@ -1,6 +1,7 @@
 // src/app/api/documents/move/route.ts
 import { NextRequest, NextResponse } from 'next/server'
 
+import { canAccessPath } from '@/lib/file-access'
 import { getFileManager } from '@/lib/file-system'
 import { getServerSession } from '@/lib/session'
 
@@ -21,6 +22,13 @@ export async function POST(request: NextRequest) {
         { error: 'Source and target paths are required' },
         { status: 400 }
       )
+    }
+
+    if (
+      !canAccessPath(session.user, sourcePath, 'write') ||
+      !canAccessPath(session.user, targetPath, 'write')
+    ) {
+      return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
     }
 
     // Get the file manager instance

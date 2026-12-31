@@ -47,6 +47,7 @@ Product plan: [roadmap](./roadmap/core-gaps.md). Past decisions: [ADRs](./decisi
 - Customer Admin completions view may show duplicate template rows (P2).
 - `/customer/admin/templates` lacks category grouping and search (P20).
 - Reminder schedule is hard-coded (-3, -1, 0, then weekly). Should be tenant-configurable.
+- Local dev: short links to non-PDF files are refused, because Azurite links are not https. Production is unaffected.
 - Upload and fill-and-return flows have no E2E coverage. Needs Gotenberg in the E2E environment.
 - Coverage target: >90% on `src/lib/`, plus critical API routes and key E2E journeys. Don't chase 100% at the cost of test quality.
 

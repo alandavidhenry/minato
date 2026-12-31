@@ -1,6 +1,7 @@
 // src/app/api/folders/create/route.ts
 import { NextRequest, NextResponse } from 'next/server'
 
+import { canAccessPath } from '@/lib/file-access'
 import { getFileManager } from '@/lib/file-system'
 import { getServerSession } from '@/lib/session'
 
@@ -23,11 +24,15 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Get the file manager instance
-    const fileManager = getFileManager()
-
     // Construct full folder path
     const folderPath = path ? `${path}/${name.trim()}` : name.trim()
+
+    if (!canAccessPath(session.user, folderPath, 'write')) {
+      return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
+    }
+
+    // Get the file manager instance
+    const fileManager = getFileManager()
 
     // Create the folder
     const result = await fileManager.createFolder(

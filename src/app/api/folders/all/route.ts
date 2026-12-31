@@ -1,6 +1,7 @@
 // src/app/api/folders/all/route.ts
 import { NextRequest, NextResponse } from 'next/server'
 
+import { canAccessPath } from '@/lib/file-access'
 import { getFileManager } from '@/lib/file-system'
 import { getServerSession } from '@/lib/session'
 
@@ -35,6 +36,10 @@ export async function GET(_request: NextRequest) {
   const session = await getServerSession()
   if (!session) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
+  if (!canAccessPath(session.user, '', 'read')) {
+    return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
   }
 
   try {

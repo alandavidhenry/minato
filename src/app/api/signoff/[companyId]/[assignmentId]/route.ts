@@ -12,6 +12,7 @@ import {
 } from '@/lib/completion-records'
 import { getCustomerCompanyById } from '@/lib/customer-companies'
 import { getDocumentTemplateById } from '@/lib/document-templates'
+import { getForeignFileFields } from '@/lib/file-access'
 import { isFieldVisible } from '@/lib/form-schema-utils'
 import {
   getMissingRequiredFields,
@@ -223,6 +224,19 @@ export async function POST(
     if (missingFields.length > 0) {
       return NextResponse.json(
         { error: `Required fields missing: ${missingFields.join(', ')}` },
+        { status: 400 }
+      )
+    }
+
+    const foreignFiles = getForeignFileFields(
+      schema,
+      formData,
+      assignmentId,
+      workerId
+    )
+    if (foreignFiles.length > 0) {
+      return NextResponse.json(
+        { error: `Invalid file for: ${foreignFiles.join(', ')}` },
         { status: 400 }
       )
     }

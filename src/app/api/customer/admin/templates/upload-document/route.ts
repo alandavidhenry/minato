@@ -6,6 +6,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 
 import { uploadSourceDocument } from '@/lib/document-upload'
+import { companyTemplateUploadPrefix } from '@/lib/file-access'
 import { getServerSession } from '@/lib/session'
 import { generateVersionId } from '@/lib/version-manager'
 import { UserRole } from '@/types/rbac'
@@ -20,7 +21,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
   }
 
-  if (!session?.user?.customerCompanyId) {
+  const companyId = session?.user?.customerCompanyId
+  if (!companyId) {
     return NextResponse.json({ error: 'No company assigned.' }, { status: 403 })
   }
 
@@ -48,7 +50,7 @@ export async function POST(request: NextRequest) {
       buffer,
       fileName: file.name,
       mimeType: file.type || 'application/octet-stream',
-      pathPrefix: `template-uploads/${generateVersionId()}`
+      pathPrefix: `${companyTemplateUploadPrefix(companyId)}/${generateVersionId()}`
     })
 
     return NextResponse.json(result)
