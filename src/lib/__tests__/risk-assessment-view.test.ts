@@ -5,9 +5,8 @@ import type { RiskAssessmentContent } from '@/types/risk-assessment'
 import {
   formatReviewPeriod,
   headerFields,
-  notesLines,
   ratingDisplay,
-  signatureBlocksOf
+  reviewDueDate
 } from '../risk-assessment-view'
 
 const LIBRARY: RiskAssessmentContent = {
@@ -15,6 +14,14 @@ const LIBRARY: RiskAssessmentContent = {
   processOrActivity: 'Young Persons / Work Experience Placement',
   notices: [],
   hazards: []
+}
+
+const COMPLETED = {
+  assessment: {
+    assessedById: 'u1',
+    assessedByName: 'Sam Lee',
+    assessedAt: '2026-12-27T09:30:00.000Z'
+  }
 }
 
 describe('formatReviewPeriod', () => {
@@ -32,75 +39,87 @@ describe('formatReviewPeriod', () => {
   })
 })
 
+describe('reviewDueDate', () => {
+  it('is null until the RA is completed', () => {
+    expect(reviewDueDate({ ...LIBRARY, reviewPeriodMonths: 12 })).toBeNull()
+  })
+
+  it('is the completion date plus the review period', () => {
+    const due = reviewDueDate({
+      ...LIBRARY,
+      ...COMPLETED,
+      reviewPeriodMonths: 12
+    })
+    expect(due?.toISOString().slice(0, 10)).toBe('2027-12-27')
+  })
+
+  it('is the custom date when one was picked, over the period', () => {
+    const due = reviewDueDate({
+      ...LIBRARY,
+      ...COMPLETED,
+      reviewPeriodMonths: 12,
+      customReviewDate: '2028-03-01'
+    })
+    expect(due?.toISOString().slice(0, 10)).toBe('2028-03-01')
+  })
+})
+
 describe('headerFields', () => {
-  it('lists the six header fields in the agreed order (D13)', () => {
+  it('lists the nine header fields in the agreed order', () => {
     expect(headerFields(LIBRARY).map((f) => f.label)).toEqual([
+      'Company name',
+      'Division',
       'Location',
-      'Assessment of Process / Risk',
+      'Activity / task',
       'Reference Number',
-      'Date of Assessment / Last Review',
+      'Next review date',
       'Maximum Review Period',
-      'Assessed By'
+      'Assessed By',
+      'Reviewed By'
     ])
   })
 
-  it('leaves location, date and assessor blank on a library RA (D14)', () => {
+  it('leaves company, location, date and assessors blank on a library RA', () => {
     const values = headerFields({ ...LIBRARY, reviewPeriodMonths: 24 })
     expect(values.map((f) => f.value)).toEqual([
+      '',
+      '',
       '',
       'Young Persons / Work Experience Placement',
       'RA762',
       '',
       '2 years',
+      '',
       ''
     ])
   })
 
-  it('fills the completion fields on a company RA', () => {
+  it('fills the company fields and the auto date on a completed company RA', () => {
     const values = headerFields({
       ...LIBRARY,
-      location: 'Yard',
-      assessment: {
-        assessedById: 'u1',
-        assessedByName: 'Sam Lee',
-        assessedAt: '2026-12-24T09:30:00.000Z'
-      }
+      ...COMPLETED,
+      companyName: 'Tasty Foods Ltd',
+      division: 'Labs',
+      location: 'Warehouse',
+      reviewPeriodMonths: 12,
+      reviewedByName: 'Pat Doe'
     })
 
-    expect(values[0].value).toBe('Yard')
-    expect(values[3].value).toBe('24/12/2026')
-    expect(values[5].value).toBe('Sam Lee')
-  })
-})
-
-describe('notesLines', () => {
-  it('returns non-empty lines in order', () => {
-    expect(
-      notesLines({ ...LIBRARY, notes: 'First note\n\n  Second note  \n' })
-    ).toEqual(['First note', 'Second note'])
+    expect(values[0].value).toBe('Tasty Foods Ltd')
+    expect(values[1].value).toBe('Labs')
+    expect(values[2].value).toBe('Warehouse')
+    expect(values[5].value).toBe('27/12/2027')
+    expect(values[7].value).toBe('Sam Lee')
+    expect(values[8].value).toBe('Pat Doe')
   })
 
-  it('is empty when there are no notes', () => {
-    expect(notesLines({ ...LIBRARY, notes: '' })).toEqual([])
-    expect(notesLines(LIBRARY)).toEqual([])
-  })
-})
-
-describe('signatureBlocksOf', () => {
-  it('shows one blank block when the template has none', () => {
-    expect(signatureBlocksOf(LIBRARY)).toEqual([{ role: null }])
-  })
-
-  it('keeps one or two blocks with their roles', () => {
-    const two = [{ role: 'Mentor / Manager' }, { role: 'Young person' }]
-    expect(signatureBlocksOf({ ...LIBRARY, signatureBlocks: two })).toEqual(two)
-  })
-
-  it('never shows more than two', () => {
-    const three = [{ role: 'A' }, { role: 'B' }, { role: 'C' }]
-    expect(
-      signatureBlocksOf({ ...LIBRARY, signatureBlocks: three })
-    ).toHaveLength(2)
+  it('shows the custom review date in the period field', () => {
+    const values = headerFields({
+      ...LIBRARY,
+      ...COMPLETED,
+      customReviewDate: '2028-03-01'
+    })
+    expect(values[6].value).toBe('01/03/2028')
   })
 })
 

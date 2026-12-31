@@ -21,6 +21,7 @@ Route notes:
 - Fill-and-return: `customer/assignments/[id]/upload-submission` (P19 Phase 5).
 - Drill-downs: `admin/assignments` (all assignments) and `admin/completions/history` (all completions, filtered client-side by date).
 - AI questions: `admin/templates/[id]/generate-questions` and the customer-admin equivalent. POST only. Nothing is written until the admin saves in the edit dialog.
+- Risk assessments (plan 1.5): `customer/admin/risk-assessments` lists the library and the company's copies. `[id]` is the editor. `GET`/`POST /api/customer/admin/risk-assessments` lists them and makes a copy from an approved library RA. The `PATCH` on `customer/admin/templates/[id]` validates `riskAssessment` content.
 - Kiosk: `GET /api/signoff/[companyId]` lists workers with `verificationType` (`employeeNumber` | `dateOfBirth` | null). `POST /api/signoff/[companyId]/[assignmentId]/complete` needs a matching `verificationValue` when set (case-insensitive for employee number).
 
 ## `src/components`
@@ -28,6 +29,7 @@ Route notes:
 - `admin/`: dialogs for create, edit, publish-version, version history and diff. `create-template-dialog` and `edit-template-dialog` take `apiBasePath` (default `/api/admin/templates`) so the customer portal reuses them. Both offer form vs upload mode.
 - `admin/form-builder/`: field palette (click or drag to add), sortable field cards (`@dnd-kit`), starter-template picker.
 - `customer/`: Customer Admin self-serve components, e.g. `assign-company-template-dialog`.
+- `risk-assessment/`: the read view, and `risk-assessment-editor` (the company editor, with ratings on the 5×5 matrix).
 - `providers/`: RBAC, auth, theme, breadcrumb.
 - `ui/`: Radix-based primitives (Textarea, Separator, Skeleton, Command, DataTable).
 - `form-field-renderer.tsx`: shared field renderer for customer, kiosk and admin preview.

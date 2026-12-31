@@ -42,7 +42,8 @@ Product plan: [roadmap](./roadmap/core-gaps.md). Past decisions: [ADRs](./decisi
   - Cross-reference links between templates (D19, proposed). Text such as "See also RA035 Pressure Washing" is kept as written, not linked.
   - Signature blocks (D20): the import keeps one or two blocks with their roles. How they are signed, and whether name and role are filled in automatically, is not yet decided.
   - Notices that sat between hazard rows lose their position. Notice and section headings mid-table are flagged for review.
-- Risk assessments (plan 1.3): the read view is in the admin template preview only. Not yet in the library browser, customer documents, kiosk or sign-off, and not yet checked in a browser (phone layout and print). No API route writes `riskAssessment` yet. The template POST routes pass `sourceType` through unchecked; validate it, and the content with `isRiskAssessmentContent`, when the RA routes are built.
+- Risk assessments (plan 1.3): the read view is in the admin template preview only. Not yet in the library browser, customer documents, kiosk or sign-off, and not yet checked in a browser (phone layout and print). The template POST routes still pass `sourceType` through unchecked; validate it there.
+- Risk assessments (plan 1.5): not yet built: the `canEditRiskAssessments` manager flag (only Customer Admins can edit), "Complete RA" (rating and location checks, assessor and dates), the "Library updated" diff for copies, and `derivedFromTemplateId`/`derivedFromVersion` on copies. The editor saves on a button, not autosave, and library search is still to come (1.6).
 
 - Customer Admin completions view may show duplicate template rows (P2).
 - `/customer/admin/templates` lacks category grouping and search (P20).

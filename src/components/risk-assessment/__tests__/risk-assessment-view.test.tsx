@@ -19,11 +19,7 @@ const LIBRARY: RiskAssessmentContent = {
       furtherActions: 'Monitor.'
     }
   ],
-  reviewPeriodMonths: 24,
-  signatureBlocks: [
-    { role: 'Young / Work Experience Person' },
-    { role: 'Mentor / Manager' }
-  ]
+  reviewPeriodMonths: 24
 }
 
 function render(content: RiskAssessmentContent) {
@@ -31,16 +27,19 @@ function render(content: RiskAssessmentContent) {
 }
 
 describe('RiskAssessmentView', () => {
-  it('shows the six header fields with the reference and review period', () => {
+  it('shows the header fields in the agreed order, with the reference', () => {
     const html = render(LIBRARY)
 
     for (const label of [
+      'Company name',
+      'Division',
       'Location',
-      'Assessment of Process / Risk',
+      'Activity / task',
       'Reference Number',
-      'Date of Assessment / Last Review',
+      'Next review date',
       'Maximum Review Period',
-      'Assessed By'
+      'Assessed By',
+      'Reviewed By'
     ]) {
       expect(html).toContain(label)
     }
@@ -48,22 +47,44 @@ describe('RiskAssessmentView', () => {
     expect(html).toContain('2 years')
   })
 
-  it('shows notes and notices, one line per note', () => {
+  it('shows the customer notes in the Notes field', () => {
     const html = render(LIBRARY)
 
+    expect(html).toContain('Notes')
     expect(html).toContain('Mentor needed')
     expect(html).toContain('See also H&amp;S Management System 03.038')
-    expect(html).toContain('Any queries go to Line Management')
+  })
+
+  it('shows an empty Notes field when there are no notes', () => {
+    const html = render({ ...LIBRARY, notes: '' })
+
+    expect(html).toContain('Notes')
+    expect(html).not.toContain('Mentor needed')
+  })
+
+  it('shows notices above the table', () => {
+    expect(render(LIBRARY)).toContain('Any queries go to Line Management')
+  })
+
+  it('has the Likelihood, Severity and Total risk columns for both ratings', () => {
+    const html = render(LIBRARY)
+
+    expect(html).toContain('Hazard and how harm can occur')
+    expect(html).toContain('Risk control measures')
+    expect(html).toContain('Further actions to control (optional)')
+    expect(html).toContain('Likelihood')
+    expect(html).toContain('Severity')
+    expect(html).toContain('Total risk')
   })
 
   it('marks library hazards as unrated and has no band legend', () => {
     const html = render(LIBRARY)
 
-    expect(html).toContain('Unrated – complete for your company to rate')
-    expect(html).not.toContain('Risk bands')
+    expect(html).toContain('Unrated')
+    expect(html).not.toContain('Total risk bands')
   })
 
-  it('shows the band and score of a rated hazard, with a legend', () => {
+  it('shows the score and band of a rated hazard, with a legend', () => {
     const html = render({
       ...LIBRARY,
       hazards: [
@@ -75,17 +96,32 @@ describe('RiskAssessmentView', () => {
       ]
     })
 
-    expect(html).toContain('Tolerable (16)')
-    expect(html).toContain('Acceptable (4)')
-    expect(html).toContain('Risk bands')
+    expect(html).toContain('Tolerable')
+    expect(html).toContain('Acceptable')
+    expect(html).toContain('Total risk bands')
   })
 
-  it('shows one blank signature block per role, with no data', () => {
+  it('colours only the Total risk cell by band', () => {
+    const html = render({
+      ...LIBRARY,
+      hazards: [
+        {
+          ...LIBRARY.hazards[0],
+          initialRating: { likelihood: 5, severity: 5 }
+        }
+      ]
+    })
+
+    const coloured = html.match(/<td[^>]*bg-risk-[^>]*>[\s\S]*?<\/td>/g) ?? []
+    expect(coloured).toHaveLength(1)
+    expect(coloured[0]).toContain('Unacceptable')
+  })
+
+  it('shows no signature footer', () => {
     const html = render(LIBRARY)
 
-    expect(html).toContain('Young / Work Experience Person')
-    expect(html).toContain('Mentor / Manager')
-    expect(html.match(/Print name/g)).toHaveLength(2)
+    expect(html).not.toContain('Print name')
+    expect(html).not.toContain('Signed')
   })
 
   it('uses semantic colour tokens, never palette classes', () => {

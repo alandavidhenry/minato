@@ -29,7 +29,6 @@ export type ImportWarningCode =
   | 'extra-tables'
   | 'unknown-header-label'
   | 'review-period-unparsed'
-  | 'signature-blocks-unsupported'
 
 export interface ImportWarning {
   code: ImportWarningCode

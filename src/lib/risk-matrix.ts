@@ -107,6 +107,21 @@ function isOptionalString(value: unknown): boolean {
   return value === undefined || value === null || typeof value === 'string'
 }
 
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
+
+function isIsoDate(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    ISO_DATE.test(value) &&
+    !Number.isNaN(Date.parse(`${value}T00:00:00Z`))
+  )
+}
+
+/** A custom review date picked instead of a period (YYYY-MM-DD) */
+export function isValidCustomReviewDate(value: unknown): value is string {
+  return isIsoDate(value)
+}
+
 export function isValidRiskRating(value: unknown): value is RiskRating {
   return (
     isObject(value) &&
@@ -186,7 +201,19 @@ export function isRiskAssessmentContent(
   }
   const ids = value.hazards.map((h) => h.id)
   if (new Set(ids).size !== ids.length) return false
-  if (!isOptionalString(value.reference) || !isOptionalString(value.location)) {
+  const optionalStrings = [
+    value.reference,
+    value.companyName,
+    value.division,
+    value.location,
+    value.reviewedByName
+  ]
+  if (!optionalStrings.every(isOptionalString)) return false
+  if (
+    value.customReviewDate !== undefined &&
+    value.customReviewDate !== null &&
+    !isIsoDate(value.customReviewDate)
+  ) {
     return false
   }
   if (
@@ -230,11 +257,18 @@ export function getCompletionIssues(
     }
   }
 
+  if (!content.companyName || content.companyName.trim() === '') {
+    issues.push({ code: 'missing-company-name' })
+  }
+
   if (!content.location || content.location.trim() === '') {
     issues.push({ code: 'missing-location' })
   }
 
-  if (!isValidReviewPeriod(content.reviewPeriodMonths)) {
+  if (
+    !isValidReviewPeriod(content.reviewPeriodMonths) &&
+    !isValidCustomReviewDate(content.customReviewDate)
+  ) {
     issues.push({ code: 'missing-review-period' })
   }
 

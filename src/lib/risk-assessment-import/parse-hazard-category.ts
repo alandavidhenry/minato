@@ -131,8 +131,7 @@ export function readHazardCategoryTable(
     notices: leadNotices,
     hazards,
     notes: '',
-    reviewPeriodMonths,
-    signatureBlocks: [{ role: null }]
+    reviewPeriodMonths
   }
 
   // Label/value pairs before the first section heading. A single cell is

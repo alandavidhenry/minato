@@ -145,6 +145,11 @@ export function useNavGroups(): NavGroup[] {
             name: 'Company templates',
             href: '/customer/admin/templates',
             icon: FilePlus2
+          },
+          {
+            name: 'Risk assessments',
+            href: '/customer/admin/risk-assessments',
+            icon: ClipboardList
           }
         ]
       })

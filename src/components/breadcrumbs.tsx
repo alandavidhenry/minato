@@ -22,7 +22,8 @@ const ROUTE_LABELS: Record<string, string> = {
   '/customer/documents': 'My Documents',
   '/customer/completions': 'Completed Forms',
   '/customer/admin/completions': 'Team Compliance',
-  '/customer/admin/templates': 'Company Templates'
+  '/customer/admin/templates': 'Company Templates',
+  '/customer/admin/risk-assessments': 'Risk assessments'
 }
 
 // Route-grouping segments that never have a page of their own — always

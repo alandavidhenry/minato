@@ -15,6 +15,7 @@
   - Header: `reference?`, `processOrActivity`, `notices[]`. On company RAs only: `location`, `reviewPeriodMonths` and, once completed, `assessment { assessedById, assessedByName, assessedAt }`.
   - `hazards[]`: `{ id, hazard, personsAtRisk, existingControls, furtherActions, initialRating?, residualRating? }`. A rating is `{ likelihood, severity }`, each 1–5.
   - `src/lib/risk-matrix.ts`: `DEFAULT_RISK_MATRIX` (5×5, bands 1–4, 5–9, 10–16, 17–25), `calculateRiskScore`, `getRiskBand`, `getRatingBand`, `isValidRiskRating`, `isRiskAssessmentContent` (shape guard) and `getCompletionIssues` (what blocks completion).
+- Company copies (plan 1.5): `companyCopyContent` (`src/lib/risk-assessment-copy.ts`) makes an unrated copy of an approved library RA, with empty notes (D23). Edits go through the pure helpers in `src/lib/risk-assessment-edit.ts`. A rating is saved only when both likelihood and severity are chosen. The customer `PATCH` checks the content with `isRiskAssessmentContent` and copies its `reviewPeriodMonths` to the column that drives reminders.
 - Live content changes via a plain Save. The version does not change.
 
 ## Versioning and history

@@ -6,6 +6,7 @@ import {
   updateDocumentTemplate
 } from '@/lib/document-templates'
 import { isValidReviewPeriod } from '@/lib/review-dates'
+import { isRiskAssessmentContent } from '@/lib/risk-matrix'
 import { getServerSession } from '@/lib/session'
 import { getUserById } from '@/lib/user-database'
 import { UserRole } from '@/types/rbac'
@@ -76,7 +77,10 @@ export async function PATCH(
 
   try {
     const { id } = await params
-    const { response } = await getOwnedTemplateOrResponse(id, companyId)
+    const { template, response } = await getOwnedTemplateOrResponse(
+      id,
+      companyId
+    )
     if (response) return response
 
     const updates = await request.json()
@@ -98,6 +102,32 @@ export async function PATCH(
         { error: 'reviewDueAt must be a valid date' },
         { status: 400 }
       )
+    }
+    // Risk assessment content is checked on save, and its review period also
+    // becomes the column that drives the review reminders
+    if (updates.riskAssessment !== undefined) {
+      const content = updates.riskAssessment
+      if (
+        template?.sourceType !== 'risk-assessment' ||
+        !isRiskAssessmentContent(content)
+      ) {
+        return NextResponse.json(
+          { error: 'Invalid risk assessment content' },
+          { status: 400 }
+        )
+      }
+      if (content.reviewPeriodMonths != null) {
+        if (!isValidReviewPeriod(content.reviewPeriodMonths)) {
+          return NextResponse.json(
+            {
+              error:
+                'reviewPeriodMonths must be a whole number of months, 1-120'
+            },
+            { status: 400 }
+          )
+        }
+        updates.reviewPeriodMonths = content.reviewPeriodMonths
+      }
     }
     // The review owner receives the reminder emails, so it must be one of this
     // company's own admins (or null for no owner)

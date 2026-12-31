@@ -1,19 +1,19 @@
 // src/lib/risk-assessment-view.ts
 // Pure helpers for the read view of a risk assessment (plan 1.3). They decide
-// what the header, notes, ratings and signature blocks show, so the component
-// only renders.
+// what the header, ratings and table columns show, so the component only renders.
 import type {
   RiskAssessmentContent,
   RiskBand,
   RiskMatrix,
-  RiskRating,
-  SignatureBlock
+  RiskRating
 } from '@/types/risk-assessment'
 
+import { computeReviewDueAt } from './review-dates'
 import {
   DEFAULT_RISK_MATRIX,
   calculateRiskScore,
-  getRiskBand
+  getRiskBand,
+  isValidCustomReviewDate
 } from './risk-matrix'
 
 export interface HeaderField {
@@ -25,6 +25,7 @@ export interface HeaderField {
 export type RatingDisplay =
   { kind: 'unrated' } | { kind: 'rated'; score: number; band: RiskBand }
 
+// Dates print as dd/mm/yyyy (for example 27/12/2027).
 const DATE_FORMAT = new Intl.DateTimeFormat('en-GB', {
   day: '2-digit',
   month: '2-digit',
@@ -43,44 +44,51 @@ export function formatReviewPeriod(months: number | null | undefined): string {
 }
 
 /**
- * The header fields in the order every RA uses (D13). Location, date and
- * assessor are blank on library RAs and filled in when a company completes one.
+ * The review date the assessor picked, or the completion date plus the review
+ * period. Null until the RA is completed, so the date is never shown early.
+ */
+export function reviewDueDate(content: RiskAssessmentContent): Date | null {
+  const assessedAt = content.assessment?.assessedAt
+  if (!assessedAt) return null
+  if (isValidCustomReviewDate(content.customReviewDate)) {
+    return new Date(`${content.customReviewDate}T00:00:00Z`)
+  }
+  if (!content.reviewPeriodMonths) return null
+  return computeReviewDueAt(new Date(assessedAt), content.reviewPeriodMonths)
+}
+
+/** The period as the header shows it: '1 year', or the custom date picked */
+function reviewPeriodText(content: RiskAssessmentContent): string {
+  if (isValidCustomReviewDate(content.customReviewDate)) {
+    return DATE_FORMAT.format(new Date(`${content.customReviewDate}T00:00:00Z`))
+  }
+  return formatReviewPeriod(content.reviewPeriodMonths)
+}
+
+/**
+ * The header fields in the agreed order. Company name, division, location,
+ * reference and so on are blank on library RAs. The date and assessor fill in
+ * when a company completes the RA.
  */
 export function headerFields(content: RiskAssessmentContent): HeaderField[] {
-  const assessedAt = content.assessment?.assessedAt
+  const due = reviewDueDate(content)
   return [
+    { label: 'Company name', value: content.companyName ?? '' },
+    { label: 'Division', value: content.division ?? '' },
     { label: 'Location', value: content.location ?? '' },
     {
-      label: 'Assessment of Process / Risk',
+      label: 'Activity / task',
       value: content.processOrActivity
     },
     { label: 'Reference Number', value: content.reference ?? '' },
     {
-      label: 'Date of Assessment / Last Review',
-      value: assessedAt ? DATE_FORMAT.format(new Date(assessedAt)) : ''
+      label: 'Next review date',
+      value: due ? DATE_FORMAT.format(due) : ''
     },
-    {
-      label: 'Maximum Review Period',
-      value: formatReviewPeriod(content.reviewPeriodMonths)
-    },
-    { label: 'Assessed By', value: content.assessment?.assessedByName ?? '' }
+    { label: 'Maximum Review Period', value: reviewPeriodText(content) },
+    { label: 'Assessed By', value: content.assessment?.assessedByName ?? '' },
+    { label: 'Reviewed By', value: content.reviewedByName ?? '' }
   ]
-}
-
-/** Notes as separate non-empty lines */
-export function notesLines(content: RiskAssessmentContent): string[] {
-  return (content.notes ?? '')
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line !== '')
-}
-
-/** One block, or the one or two blocks the template has (D20) */
-export function signatureBlocksOf(
-  content: RiskAssessmentContent
-): SignatureBlock[] {
-  const blocks = content.signatureBlocks ?? []
-  return blocks.length > 0 ? blocks.slice(0, 2) : [{ role: null }]
 }
 
 /**

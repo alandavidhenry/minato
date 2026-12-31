@@ -158,6 +158,7 @@ A consultant can complete an RA on a client's behalf, in which case the consulta
 - `src/lib/pdf/risk-assessment-pdf.tsx`, using React-PDF ([ADR-005](../decisions/005-pdf-react-pdf.md)). Landscape A4.
 - Each page repeats the header block and table headings. A completed RA's PDF adds a 5×5 matrix key.
 - Footer: reference, version, review date (company RAs only) and "Page X of Y". The tenant logo goes in the header.
+- **Built 2026-12-27:** `generateRiskAssessmentPDF` in `src/lib/pdf/risk-assessment-pdf.tsx` on the new layout (D23 and the 2026-12-27 refinement). Header block and table headings repeat. Only Total risk is coloured, using hex values of the `--risk-*` tokens, since React-PDF cannot read oklch. The matrix key is added when any hazard is rated. Still to do: an API route and per-version caching, the tenant logo, and a visual check of the layout.
 - Library RA PDFs are clearly marked as generic templates, not completed assessments.
 - PDFs are generated on demand and cached per template version. The signed completion PDF embeds the exact RA content that was signed.
 
@@ -184,6 +185,7 @@ A consultant can complete an RA on a client's behalf, in which case the consulta
 - Each rating uses a likelihood picker and a severity picker that show the score and band colour live.
 - Keyboard flow: Tab moves to the next cell, and Enter adds a row.
 - Drafts autosave, and changes after completion use the existing change-reason flow.
+- **Built 2026-12-31 (partly):** Customer Admins pick a library RA on `/customer/admin/risk-assessments` and choose "Use for my company", which makes an unrated copy (`companyCopyContent`). The editor at `/customer/admin/risk-assessments/[id]` rates each hazard (initial and residual) and edits all text, with a Save button. Not yet: the manager flag, completion, autosave and the library diff (see future considerations).
 
 ### 1.6 Library scale and speed (effort M)
 
@@ -259,6 +261,7 @@ Each item goes through the `/feature` loop: types, tests, implementation, `npm r
 | D20 | A template has one or two signature blocks, and at least one. Print name, signature and date are always blank on the template. Each block keeps its role from the source (for example "Mentor / Manager"). Agreed by Alan, 2026-12-24. Open: how the blocks are signed, and whether name and role are filled in automatically. |
 | D21 | Titles that are the same after removing names and codes are numbered, for example "Lone Working 1" and "Lone Working 2", so they can be merged later. Agreed by Alan, 2026-12-24. |
 | D22 | Left off the library for now: the sign-off line "This Risk Assessment is to be signed…" and the declaration beside the signature blocks ("By signing above…"). Either can be added to the template later if required. Agreed by Alan, 2026-12-24. |
+| D23 | Imports leave the Notes field empty. Notes are for the customer's own use. Single lines above the first hazard and text after a review period move to the notices, not to Notes. Agreed by Alan, 2026-12-27. |
 
 **Amendment to D5 (2026-12-24).** The maximum review period is now kept on import (D14), so it is no longer removed. The original issue and review dates are still removed.
 
@@ -267,3 +270,15 @@ Each item goes through the `/feature` loop: types, tests, implementation, `npm r
 **Implemented 2026-12-24.** The parser and sanitiser apply D13–D18, and the dry run was re-run. Client, company and site values from the header are removed from the text, with and without their legal suffix (D16). Titles that match after this are numbered (D21). Sign-off text is left off (D22). The `notes` and `signatureBlocks` fields are optional on `RiskAssessmentContent`, and the matrix validator does not yet check them.
 
 One item is open: how signature blocks are signed (D20).
+
+**Template refinement (2026-12-27, Alan).** The template layout changed. Amendments:
+
+- **Header, in order:** Company name, Division (optional), Location, Activity / task, Reference Number, Next review date, Maximum Review Period, Assessed By, Reviewed By (optional). Company name, Division and Reviewed By are new fields. Company name is required to complete an RA.
+- **Next review date.** Blank until the RA is approved. On approval it shows the approval date plus the review period, or the custom date picked, as dd/mm/yyyy. Example: approved 27/12/2026 with a 1-year period shows 27/12/2027.
+- **Maximum Review Period:** 1 year, 2 years, or a custom date (`customReviewDate`, YYYY-MM-DD).
+- **Notes:** the field is for the customer's own notes. Imports leave it empty (D23, amends D14 and D17).
+- **Table columns, in order:** Hazard and how harm can occur, Those at risk, Initial rating (Likelihood, Severity, Total risk), Risk control measures, Residual rating (Likelihood, Severity, Total risk), Further actions to control (optional). Only Total risk is coloured by band, using the existing four band colours.
+- **Footer removed.** The signature blocks and print date are not shown, and the importer no longer records signature roles (amends D15 and D20). Assessed By and Reviewed By are print-name fields in the header, and electronic signing comes later.
+- **Dates:** four-digit years throughout.
+- **Imports:** new imports use this layout. The 845 RAs already loaded locally were written under the old one and must be reloaded.
+- **Not done:** the PDF export (1.4) still uses the old layout.
