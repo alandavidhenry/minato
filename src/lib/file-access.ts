@@ -4,6 +4,7 @@
 // which company a path belongs to.
 import { COMPLETED_FORMS_FOLDER } from '@/lib/company-folder'
 import { isFieldVisible } from '@/lib/form-schema-utils'
+import { trimChar } from '@/lib/trim-char'
 import type { FormSchema } from '@/types/form-schema'
 
 /**
@@ -26,7 +27,7 @@ export interface FileScope {
  */
 export function normaliseBlobPath(path: unknown): string | null {
   if (typeof path !== 'string') return null
-  const trimmed = path.trim().replace(/^\/+|\/+$/g, '')
+  const trimmed = trimChar(path.trim(), '/')
   if (trimmed === '') return ''
   if (/[\\\0]/.test(trimmed) || /%(2e|2f|5c|00)/i.test(trimmed)) return null
   const unsafe = trimmed

@@ -4,6 +4,8 @@
 // folders the app itself writes to.
 import { randomBytes } from 'node:crypto'
 
+import { trimChar } from './trim-char'
+
 /** Top-level folders written by the app, not owned by any company */
 export const SYSTEM_FOLDERS: ReadonlySet<string> = new Set([
   'assignment-submissions',
@@ -17,12 +19,11 @@ export const SYSTEM_FOLDERS: ReadonlySet<string> = new Set([
 export const COMPLETED_FORMS_FOLDER = 'Completed Forms'
 
 function slugify(name: string): string {
-  return name
+  const slug = name
     .toLowerCase()
     .replace(/['’"`]/g, '') // drop apostrophes rather than splitting on them
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 60)
+  return trimChar(slug, '-').slice(0, 60)
 }
 
 /** A readable folder name with a random ending, so two "Acme"s never share */

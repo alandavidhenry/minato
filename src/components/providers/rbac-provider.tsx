@@ -84,7 +84,7 @@ export function RBACProvider({
   useEffect(() => {
     if (!isAdmin) return
     let cancelled = false
-    fetch(WORKSPACE_API)
+    void fetch(WORKSPACE_API)
       .then((res) => (res.ok ? res.json() : { workspace: null }))
       .catch(() => ({ workspace: null }))
       .then((body) => {

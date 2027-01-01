@@ -107,7 +107,7 @@ export default function KioskCompletePage() {
       return
     }
 
-    fetch(`/api/signoff/${companyId}`)
+    void fetch(`/api/signoff/${companyId}`)
       .then((r) => r.json())
       .then(async (data) => {
         const worker = (data.workers ?? []).find(

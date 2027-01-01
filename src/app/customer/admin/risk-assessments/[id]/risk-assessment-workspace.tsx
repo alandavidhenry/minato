@@ -155,7 +155,7 @@ export function RiskAssessmentWorkspace({
     if (draft.isDirty && !confirm('Reload and lose your unsaved changes?')) {
       return
     }
-    reload()
+    reload().catch(() => failed('Could not reload'))
   }
 
   return (
