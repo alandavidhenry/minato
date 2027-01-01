@@ -152,6 +152,17 @@ If you'd rather run these individually instead of via Docker Compose (e.g. the V
 
    Creates 5 companies, 15 users (password `Password123!`), 20 document templates, and a mix of overdue/upcoming/completed assignments so the app looks in-use.
 
+   Sample accounts for two of the customers, for local use only (password `Password123!`):
+
+   | Customer              | Access                     | Name                    | Email                                      |
+   | --------------------- | -------------------------- | ----------------------- | ------------------------------------------ |
+   | Northgate Logistics   | Customer admin             | Northgate Admin         | `admin@northgatelogistics.example.com`     |
+   | Northgate Logistics   | Customer user (Supervisor) | Warehouse Operative One | `worker1@northgatelogistics.example.com`   |
+   | Bramwell Construction | Customer admin             | Bramwell Admin          | `admin@bramwellconstruction.example.com`   |
+   | Bramwell Construction | Customer user (Supervisor) | Site Labourer One       | `worker1@bramwellconstruction.example.com` |
+
+   The owner admin is the account you created in step 6.
+
 8. Run the dev server:
    ```bash
    npm run dev
