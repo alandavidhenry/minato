@@ -1,6 +1,8 @@
 // src/app/api/documents/public-proxy/route.ts
 import { NextRequest, NextResponse } from 'next/server'
 
+import { getProxyHeaders } from '@/lib/proxy-headers'
+
 export async function GET(request: NextRequest) {
   const url = request.nextUrl.searchParams.get('url')
 
@@ -77,17 +79,10 @@ export async function GET(request: NextRequest) {
     // Get the response as an array buffer
     const data = await response.arrayBuffer()
 
-    // Determine content type
-    const contentType =
-      response.headers.get('content-type') ?? 'application/octet-stream'
-
     // Create a new response with the data
     return new NextResponse(data, {
       status: 200,
-      headers: {
-        'Content-Type': contentType,
-        'Cache-Control': 'public, max-age=3600'
-      }
+      headers: getProxyHeaders(response.headers.get('content-type'))
     })
   } catch (error) {
     console.error('Public proxy error:', error)

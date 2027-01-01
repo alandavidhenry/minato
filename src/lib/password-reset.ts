@@ -5,9 +5,12 @@ import prisma from './prisma'
 const TOKEN_EXPIRY_MS = 60 * 60 * 1000 // 1 hour
 const HEX_TOKEN_RE = /^[0-9a-f]{64}$/
 
-export async function createResetToken(email: string): Promise<string> {
+export async function createResetToken(
+  email: string,
+  expiryMs: number = TOKEN_EXPIRY_MS
+): Promise<string> {
   const token = randomBytes(32).toString('hex')
-  const expiresAt = new Date(Date.now() + TOKEN_EXPIRY_MS)
+  const expiresAt = new Date(Date.now() + expiryMs)
 
   await prisma.passwordReset.upsert({
     where: { email },

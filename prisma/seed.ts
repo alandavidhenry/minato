@@ -106,7 +106,7 @@ async function main() {
   console.warn('Seeding database...')
 
   const tenant = await prisma.tenant.create({
-    data: { name: 'Simon Fields H&S Consultancy' }
+    data: { name: 'Minato' }
   })
 
   // ---------------------------------------------------------------------
@@ -145,7 +145,11 @@ async function main() {
   for (let i = 0; i < COMPANY_DEFS.length; i++) {
     const def = COMPANY_DEFS[i]
     const company = await prisma.customerCompany.create({
-      data: { name: def.name, tenantId: tenant.id }
+      data: {
+        name: def.name,
+        tenantId: tenant.id,
+        folderPath: `${slugify(def.name)}-seed`
+      }
     })
 
     const admin = await prisma.user.create({
@@ -165,6 +169,8 @@ async function main() {
         displayName: `${def.jobRoles[0]} One`,
         role: 'Customer User',
         jobRole: def.jobRoles[0],
+        // A Supervisor: can edit risk assessments, view completions and files
+        companyPermissions: ['ra:edit', 'completions:view', 'files:view'],
         tenantId: tenant.id,
         customerCompanyId: company.id
       }

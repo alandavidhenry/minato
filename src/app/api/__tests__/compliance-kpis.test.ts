@@ -22,7 +22,7 @@ vi.mock('@/lib/compliance-kpis', () => ({
 // Helpers
 // ---------------------------------------------------------------------------
 
-const ADMIN_SESSION = { user: { roles: ['Tenant Admin'] } }
+const ADMIN_SESSION = { user: { roles: ['Platform Admin'] } }
 const NON_ADMIN_SESSION = { user: { roles: ['Customer User'] } }
 
 const BASE_KPIS = {

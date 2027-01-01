@@ -4,6 +4,7 @@
 import { Folder, Home } from 'lucide-react'
 import Link from 'next/link'
 
+import { folderUrl, toRelativePath } from '@/app/documents/library-path'
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -13,22 +14,34 @@ import {
 
 interface DocumentBreadcrumbProps {
   readonly currentPath: string
+  readonly basePath?: string
+  readonly rootPath?: string
+  readonly rootLabel?: string
 }
 
-export function DocumentBreadcrumb({ currentPath }: DocumentBreadcrumbProps) {
-  // If no path, don't show breadcrumb
-  if (!currentPath) {
+export function DocumentBreadcrumb({
+  currentPath,
+  basePath = '/documents',
+  rootPath = '',
+  rootLabel = 'Root'
+}: DocumentBreadcrumbProps) {
+  const relative = toRelativePath(currentPath, rootPath)
+
+  // At the root, don't show breadcrumb
+  if (!relative) {
     return null
   }
 
   // Split the path into segments
-  const segments = currentPath.split('/').filter(Boolean)
+  const segments = relative.split('/').filter(Boolean)
 
   // Generate breadcrumb items with proper paths
   const breadcrumbItems = [
-    { name: 'Root', path: '' }, // Root folder
+    { name: rootLabel, path: rootPath }, // Root folder
     ...segments.map((segment, index) => {
-      const path = segments.slice(0, index + 1).join('/')
+      const path = [rootPath, ...segments.slice(0, index + 1)]
+        .filter(Boolean)
+        .join('/')
       return { name: segment, path }
     })
   ]
@@ -39,11 +52,7 @@ export function DocumentBreadcrumb({ currentPath }: DocumentBreadcrumbProps) {
         {breadcrumbItems.map((item, index) => (
           <BreadcrumbItem key={item.path}>
             <Link
-              href={
-                item.path
-                  ? `/documents?path=${encodeURIComponent(item.path)}`
-                  : '/documents'
-              }
+              href={folderUrl(item.path, basePath, rootPath)}
               className='flex items-center transition-colors hover:text-foreground'
             >
               {index === 0 ? (

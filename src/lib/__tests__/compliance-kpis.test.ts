@@ -248,3 +248,29 @@ describe('getComplianceKPIs', () => {
     expect(result.topOverdueUsers.every((u) => u.overdueCount === 1)).toBe(true)
   })
 })
+
+describe('deactivated users', () => {
+  it('are not waited on', async () => {
+    mockPrisma.completionRecord.findMany.mockResolvedValue([])
+    mockPrisma.assignment.findMany.mockResolvedValue([])
+    mockPrisma.customerCompany.findMany.mockReset()
+    mockPrisma.customerCompany.findMany
+      .mockResolvedValueOnce([
+        {
+          name: 'Acme',
+          assignments: [
+            { user: { deactivatedAt: new Date() }, _count: { completions: 0 } },
+            { user: null, _count: { completions: 1 } }
+          ]
+        }
+      ])
+      .mockResolvedValue([])
+
+    const result = await getComplianceKPIs()
+
+    expect(result.companyCompletionRates[0]).toMatchObject({
+      totalAssignments: 1,
+      rate: 100
+    })
+  })
+})

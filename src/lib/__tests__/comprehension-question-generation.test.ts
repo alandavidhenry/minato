@@ -1,6 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { generateComprehensionQuestions } from '../comprehension-question-generation'
+import {
+  generateComprehensionQuestions,
+  suggestCompanyQuestions
+} from '../comprehension-question-generation'
+
+const { usage } = vi.hoisted(() => ({
+  usage: { reserve: vi.fn(), finish: vi.fn(), fail: vi.fn() }
+}))
+vi.mock('../ai-usage', () => ({
+  reserveAiGeneration: usage.reserve,
+  finishAiGeneration: usage.finish,
+  failAiGeneration: usage.fail
+}))
 
 function mockChatCompletion(content: unknown) {
   return {
@@ -181,5 +193,44 @@ describe('generateComprehensionQuestions', () => {
     await expect(generateComprehensionQuestions('text')).rejects.toThrow(
       /not valid JSON/
     )
+  })
+})
+
+describe('suggestCompanyQuestions', () => {
+  const company = { companyId: 'c1', userId: 'u1' }
+  const good = {
+    questions: [{ question: 'Q?', options: ['A', 'B'], answer: 'A' }]
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    usage.reserve.mockResolvedValue({ ok: true, id: 'g1' })
+  })
+
+  it('does not call the model once the allowance is used up', async () => {
+    const mockFetch = vi.fn()
+    vi.stubGlobal('fetch', mockFetch)
+    usage.reserve.mockResolvedValue({ ok: false, used: 20, limit: 20 })
+    expect(await suggestCompanyQuestions('text', company)).toBeNull()
+    expect(mockFetch).not.toHaveBeenCalled()
+  })
+
+  it('counts a use when questions come back', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(mockChatCompletion(good)))
+    expect(await suggestCompanyQuestions('text', company)).toHaveLength(1)
+    expect(usage.reserve).toHaveBeenCalledWith({
+      ...company,
+      kind: 'questions'
+    })
+    expect(usage.finish).toHaveBeenCalledWith('g1', expect.any(Object))
+  })
+
+  it('gives the use back when the model fails', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('down')))
+    await expect(suggestCompanyQuestions('text', company)).rejects.toThrow(
+      'down'
+    )
+    expect(usage.fail).toHaveBeenCalledWith('g1')
+    expect(usage.finish).not.toHaveBeenCalled()
   })
 })

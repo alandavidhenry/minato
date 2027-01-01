@@ -1,15 +1,24 @@
 // src/app/api/documents/rename/route.ts
 import { NextRequest, NextResponse } from 'next/server'
 
+import { allows, allowsNew, parentOf } from '@/app/api/documents/allow'
+import { normaliseBlobPath } from '@/lib/file-access'
+import { requireFileScope } from '@/lib/file-scope'
 import { getFileManager } from '@/lib/file-system'
-import { getServerSession } from '@/lib/session'
+
+// Where renameFile and renameFolder will put the item: files keep their
+// extension
+function renamedTo(path: string, newName: string, isFolder: boolean): string {
+  const name = path.split('/').pop() ?? ''
+  const extension =
+    !isFolder && name.includes('.') ? name.slice(name.lastIndexOf('.')) : ''
+  const parent = parentOf(path)
+  return `${parent ? `${parent}/` : ''}${newName}${extension}`
+}
 
 export async function POST(request: NextRequest) {
-  // Check authentication
-  const session = await getServerSession()
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
+  const access = await requireFileScope()
+  if (access.response) return access.response
 
   try {
     // Parse request body
@@ -23,6 +32,23 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    // newName must be one path segment
+    const isSingleSegment =
+      typeof newName === 'string' &&
+      !newName.includes('/') &&
+      Boolean(normaliseBlobPath(newName))
+
+    if (
+      !allows(access.scope, path, 'write') ||
+      !isSingleSegment ||
+      !allowsNew(
+        access.scope,
+        renamedTo(normaliseBlobPath(path)!, newName, Boolean(isFolder))
+      )
+    ) {
+      return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
+    }
+
     // Get the file manager instance
     const fileManager = getFileManager()
 
@@ -32,15 +58,15 @@ export async function POST(request: NextRequest) {
       result = await fileManager.renameFolder(
         path,
         newName,
-        session.user?.id ?? 'unknown',
-        session.user?.name ?? 'Unknown User'
+        access.user.id ?? 'unknown',
+        access.user.name ?? 'Unknown User'
       )
     } else {
       result = await fileManager.renameFile(
         path,
         newName,
-        session.user?.id ?? 'unknown',
-        session.user?.name ?? 'Unknown User'
+        access.user.id ?? 'unknown',
+        access.user.name ?? 'Unknown User'
       )
     }
 

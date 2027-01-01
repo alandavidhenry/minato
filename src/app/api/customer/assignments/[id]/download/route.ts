@@ -1,31 +1,19 @@
 // src/app/api/customer/assignments/[id]/download/route.ts
 import { NextRequest, NextResponse } from 'next/server'
 
+import { requireSigner } from '@/lib/access'
 import { getAssignmentById } from '@/lib/assignments'
 import { getDocumentTemplateById } from '@/lib/document-templates'
 import { getFileManager } from '@/lib/file-system'
-import { getServerSession } from '@/lib/session'
-import { CUSTOMER_ROLES } from '@/types/rbac'
 
 export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getServerSession()
-  const roles = session?.user?.roles ?? []
+  const access = await requireSigner()
+  if (access.response) return access.response
 
-  if (!roles.some((r) => CUSTOMER_ROLES.includes(r))) {
-    return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
-  }
-
-  const customerCompanyId = session?.user?.customerCompanyId
-
-  if (!customerCompanyId) {
-    return NextResponse.json(
-      { error: 'No company associated with this account.' },
-      { status: 403 }
-    )
-  }
+  const customerCompanyId = access.companyId
 
   try {
     const { id: assignmentId } = await params
@@ -33,7 +21,12 @@ export async function GET(
     // Verify the assignment belongs to this company
     const assignment = await getAssignmentById(assignmentId)
 
-    if (!assignment || assignment.customerCompanyId !== customerCompanyId) {
+    // An individual assignment must also belong to the signed-in user
+    if (
+      !assignment ||
+      assignment.customerCompanyId !== customerCompanyId ||
+      (assignment.userId && assignment.userId !== access.user.id)
+    ) {
       return NextResponse.json(
         { error: 'Assignment not found.' },
         { status: 404 }

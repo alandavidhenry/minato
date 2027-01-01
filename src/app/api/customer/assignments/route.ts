@@ -1,28 +1,15 @@
 // src/app/api/customer/assignments/route.ts
 import { NextResponse } from 'next/server'
 
+import { requireSigner } from '@/lib/access'
 import { getAssignmentsForUser } from '@/lib/assignments'
-import { getServerSession } from '@/lib/session'
-import { CUSTOMER_ROLES } from '@/types/rbac'
 
 export async function GET() {
-  const session = await getServerSession()
-  const roles = session?.user?.roles ?? []
-
-  if (!roles.some((r) => CUSTOMER_ROLES.includes(r))) {
-    return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
-  }
-
-  const userId = session?.user?.id
-  const customerCompanyId = session?.user?.customerCompanyId
-  const jobRole = session?.user?.jobRole ?? null
-
-  if (!customerCompanyId || !userId) {
-    return NextResponse.json(
-      { error: 'No company associated with this account.' },
-      { status: 403 }
-    )
-  }
+  const access = await requireSigner()
+  if (access.response) return access.response
+  const customerCompanyId = access.companyId
+  const userId = access.user.id
+  const jobRole = access.user.jobRole ?? null
 
   try {
     const assignments = await getAssignmentsForUser(

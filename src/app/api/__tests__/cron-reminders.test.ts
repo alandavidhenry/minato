@@ -45,10 +45,19 @@ vi.mock('@/lib/email', () => ({
   sendAssignmentNotification: mockSendAssignmentNotification
 }))
 
+const { mockDeleteRateLimits, mockDeleteSignUps } = vi.hoisted(() => ({
+  mockDeleteRateLimits: vi.fn(),
+  mockDeleteSignUps: vi.fn(async () => 2)
+}))
+vi.mock('@/lib/rate-limit', () => ({
+  deleteExpiredRateLimits: mockDeleteRateLimits
+}))
+vi.mock('@/lib/sign-up', () => ({ deleteAbandonedSignUps: mockDeleteSignUps }))
+
 const { mockPrisma } = vi.hoisted(() => ({
   mockPrisma: {
     assignment: { updateMany: vi.fn() },
-    documentTemplate: { updateMany: vi.fn() }
+    documentTemplate: { findMany: vi.fn(), updateMany: vi.fn() }
   }
 }))
 vi.mock('@/lib/prisma', () => ({ default: mockPrisma }))
@@ -85,6 +94,7 @@ beforeEach(() => {
   mockSendReminderNotification.mockResolvedValue(undefined)
   mockPrisma.assignment.updateMany.mockResolvedValue({ count: 0 })
   mockPrisma.documentTemplate.updateMany.mockResolvedValue({ count: 0 })
+  mockPrisma.documentTemplate.findMany.mockResolvedValue([])
 })
 
 // ---------------------------------------------------------------------------
@@ -99,6 +109,7 @@ describe('GET /api/cron/reminders', () => {
         templateTitle: 'Fire Policy',
         reviewDueAt: '2026-10-29T00:00:00.000Z',
         isCompanyTemplate: false,
+        reviewPath: '/admin/templates',
         recipients: [{ email: 'simon@h.com', name: 'Simon' }]
       }
     ])
@@ -114,7 +125,7 @@ describe('GET /api/cron/reminders', () => {
       'Fire Policy',
       '2026-10-29T00:00:00.000Z',
       'https://portal.example.com',
-      false
+      '/admin/templates'
     )
   })
 
@@ -213,5 +224,17 @@ describe('GET /api/cron/reminders', () => {
     mockRenewExpiringCompletions.mockRejectedValue(new Error('DB error'))
     const res = await cronReminders(getRequest('Bearer test-secret'))
     expect(res.status).toBe(500)
+  })
+})
+
+describe('suspended companies', () => {
+  it('get no review reminders for their own templates', async () => {
+    mockGetReviewReminders.mockResolvedValue([
+      { templateId: 't1', isCompanyTemplate: true, recipients: [] }
+    ])
+    mockPrisma.documentTemplate.findMany.mockResolvedValue([{ id: 't1' }])
+    const res = await cronReminders(getRequest('Bearer test-secret'))
+    expect((await res.json()).reviewReminders).toBe(0)
+    expect(mockSendReviewReminder).not.toHaveBeenCalled()
   })
 })

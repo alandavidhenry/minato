@@ -2,6 +2,7 @@
 import { BlobServiceClient } from '@azure/storage-blob'
 import { NextRequest, NextResponse } from 'next/server'
 
+import { requireSigner } from '@/lib/access'
 import { getAssignmentWithTemplate } from '@/lib/assignments'
 import {
   createCompletionRecord,
@@ -9,18 +10,18 @@ import {
 } from '@/lib/completion-records'
 import { getCustomerCompanyById } from '@/lib/customer-companies'
 import { getDocumentTemplateById } from '@/lib/document-templates'
+import { getForeignFileFields, isOwnSubmission } from '@/lib/file-access'
 import { isFieldVisible } from '@/lib/form-schema-utils'
 import {
   getMissingRequiredFields,
   getVisibleFormData
 } from '@/lib/form-validation'
 import { generateCompletionPDF } from '@/lib/pdf/completion-pdf'
-import { getServerSession } from '@/lib/session'
+import { getSigningBlock } from '@/lib/risk-assessment-view'
 import { isValidSignatureDataUrl } from '@/lib/signature'
 import { verifyPasswordById } from '@/lib/user-database'
 import { generateVersionId } from '@/lib/version-manager'
 import type { ComprehensionQuestion } from '@/types/comprehension-question'
-import { CUSTOMER_ROLES } from '@/types/rbac'
 
 function sanitizeFilename(title: string): string {
   return title.replace(/[/\\:*?"<>|]/g, '-').trim()
@@ -63,31 +64,25 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getServerSession()
-  const roles = session?.user?.roles ?? []
+  const access = await requireSigner()
+  if (access.response) return access.response
 
-  if (!roles.some((r) => CUSTOMER_ROLES.includes(r))) {
-    return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
-  }
-
-  const customerCompanyId = session?.user?.customerCompanyId
-  const userId = session?.user?.id
-  const signerName = session?.user?.name ?? 'Unknown'
-  const signerEmail = session?.user?.email ?? ''
-
-  if (!customerCompanyId || !userId) {
-    return NextResponse.json(
-      { error: 'No company associated with this account.' },
-      { status: 403 }
-    )
-  }
+  const customerCompanyId = access.companyId
+  const userId = access.user.id
+  const signerName = access.user.name ?? 'Unknown'
+  const signerEmail = access.user.email ?? ''
 
   try {
     const { id: assignmentId } = await params
 
     const assignment = await getAssignmentWithTemplate(assignmentId)
 
-    if (!assignment || assignment.customerCompanyId !== customerCompanyId) {
+    // An individual assignment must also belong to the signed-in user
+    if (
+      !assignment ||
+      assignment.customerCompanyId !== customerCompanyId ||
+      (assignment.userId && assignment.userId !== userId)
+    ) {
       return NextResponse.json(
         { error: 'Assignment not found.' },
         { status: 404 }
@@ -95,6 +90,15 @@ export async function POST(
     }
 
     const body = await request.json().catch(() => ({}))
+
+    const notSignable = getSigningBlock(
+      assignment.template,
+      body.templateVersion
+    )
+    if (notSignable) {
+      return NextResponse.json(notSignable, { status: 409 })
+    }
+
     const formData: Record<string, unknown> = body.formData ?? {}
     const submittedAnswers: { id: string; answer: string }[] =
       body.answers ?? []
@@ -153,7 +157,7 @@ export async function POST(
       )
     }
 
-    const sessionName = (session?.user?.name ?? '').trim()
+    const sessionName = (access.user.name ?? '').trim()
     if (
       sessionName &&
       declarationName.toLowerCase() !== sessionName.toLowerCase()
@@ -207,6 +211,34 @@ export async function POST(
       )
     }
 
+    const foreignFiles = getForeignFileFields(
+      schema,
+      formData,
+      assignmentId,
+      userId
+    )
+    if (foreignFiles.length > 0) {
+      return NextResponse.json(
+        { error: `Invalid file for: ${foreignFiles.join(', ')}` },
+        { status: 400 }
+      )
+    }
+
+    // The returned copy must be one this signer uploaded for this assignment
+    if (isFillAndReturn) {
+      const { blobPath, originalBlobPath } = submission
+      const paths =
+        originalBlobPath === undefined || originalBlobPath === null
+          ? [blobPath]
+          : [blobPath, originalBlobPath]
+      if (!paths.every((p) => isOwnSubmission(p, assignmentId, userId))) {
+        return NextResponse.json(
+          { error: 'Invalid document path' },
+          { status: 400 }
+        )
+      }
+    }
+
     // Only persist values for visible, non-section fields (hidden fields
     // were never shown; section fields have no value)
     const visibleFormData = getVisibleFormData(schema, formData)
@@ -252,7 +284,15 @@ export async function POST(
         formSchema: visibleSchema,
         formData: visibleFormData,
         declarationName,
-        signatureDataUrl
+        signatureDataUrl,
+        ...(assignment.template.sourceType === 'risk-assessment' &&
+          assignment.template.riskAssessment && {
+            riskAssessment: {
+              content: assignment.template.riskAssessment,
+              version: assignment.template.version,
+              reviewDueAt: assignment.template.reviewDueAt
+            }
+          })
       })
       const blobPath = await uploadPdfToBlob(
         record.id,

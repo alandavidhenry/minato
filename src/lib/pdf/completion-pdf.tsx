@@ -16,6 +16,11 @@ import type {
   UploadedFileValue
 } from '@/types/form-schema'
 
+import {
+  type RiskAssessmentPDFProps,
+  RiskAssessmentPages
+} from './risk-assessment-pdf'
+
 const styles = StyleSheet.create({
   page: {
     fontFamily: 'Helvetica',
@@ -129,6 +134,8 @@ export interface CompletionPDFProps {
   formData: Record<string, unknown>
   declarationName?: string
   signatureDataUrl?: string
+  /** The risk assessment as signed, appended after the signature */
+  riskAssessment?: RiskAssessmentPDFProps
 }
 
 function formatFieldValue(field: FormField, value: unknown): string {
@@ -175,7 +182,8 @@ export function CompletionDocument({
   formSchema,
   formData,
   declarationName,
-  signatureDataUrl
+  signatureDataUrl,
+  riskAssessment
 }: CompletionPDFProps) {
   return (
     <Document title={`${templateTitle} — Completion Record`}>
@@ -264,6 +272,8 @@ export function CompletionDocument({
           this document.
         </Text>
       </Page>
+
+      {riskAssessment && <RiskAssessmentPages {...riskAssessment} signed />}
     </Document>
   )
 }

@@ -99,7 +99,7 @@ export async function PATCH(req: NextRequest) {
   }
 
   if (newPassword !== undefined) {
-    if (String(newPassword).length < 6) {
+    if (String(newPassword).length < 8) {
       return Response.json({ error: 'PASSWORD_TOO_SHORT' }, { status: 400 })
     }
     updates.currentPassword = currentPassword

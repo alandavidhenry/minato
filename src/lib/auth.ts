@@ -1,9 +1,11 @@
 import bcrypt from 'bcryptjs'
 import { betterAuth } from 'better-auth'
 import { prismaAdapter } from 'better-auth/adapters/prisma'
+import { APIError } from 'better-auth/api'
 import { nextCookies } from 'better-auth/next-js'
 
 import prisma from '@/lib/prisma'
+import { getSignInBlock } from '@/lib/session-guard'
 
 // Better Auth (replaces NextAuth v4). Email and password only. Sessions are
 // stored in the Session table and read from the database on every request, so
@@ -29,7 +31,19 @@ export const auth = betterAuth({
     additionalFields: {
       role: { type: 'string', required: false, input: false },
       jobRole: { type: 'string', required: false, input: false },
-      customerCompanyId: { type: 'string', required: false, input: false }
+      customerCompanyId: { type: 'string', required: false, input: false },
+      companyPermissions: { type: 'string[]', required: false, input: false }
+    }
+  },
+  databaseHooks: {
+    session: {
+      create: {
+        // Deactivated people and suspended companies cannot sign in
+        before: async (session) => {
+          const block = await getSignInBlock(session.userId)
+          if (block) throw new APIError('FORBIDDEN', { code: block })
+        }
+      }
     }
   },
   // Better Auth rate-limits auth endpoints in production by default (3 sign-ins

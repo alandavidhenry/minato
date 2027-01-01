@@ -40,7 +40,10 @@ export async function getAssignmentsNeedingReminders(
   today: Date
 ): Promise<ReminderTarget[]> {
   const assignments = await prisma.assignment.findMany({
-    where: { dueDate: { not: null } },
+    where: {
+      dueDate: { not: null },
+      customerCompany: { status: { not: 'suspended' } }
+    },
     include: { template: { select: { title: true } } }
   })
 
@@ -70,6 +73,7 @@ export async function getAssignmentsNeedingReminders(
       displayName: string
       jobRole: string | null
       lineManagerId: string | null
+      deactivatedAt?: Date | null
     }[]
 
     if (assignment.userId) {
@@ -80,13 +84,17 @@ export async function getAssignmentsNeedingReminders(
           email: true,
           displayName: true,
           jobRole: true,
-          lineManagerId: true
+          lineManagerId: true,
+          deactivatedAt: true
         }
       })
-      candidates = user ? [user] : []
+      candidates = user && !user.deactivatedAt ? [user] : []
     } else {
       candidates = await prisma.user.findMany({
-        where: { customerCompanyId: assignment.customerCompanyId },
+        where: {
+          customerCompanyId: assignment.customerCompanyId,
+          deactivatedAt: null
+        },
         select: {
           id: true,
           email: true,
@@ -119,7 +127,8 @@ export async function getAssignmentsNeedingReminders(
         employeeNumber: null,
         dateOfBirth: null,
         createdAt: '',
-        customerCompanyId: null
+        customerCompanyId: null,
+        deactivatedAt: null
       }))
     )
 

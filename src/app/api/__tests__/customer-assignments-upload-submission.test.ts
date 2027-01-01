@@ -30,7 +30,7 @@ const CUSTOMER_SESSION = {
   }
 }
 const ADMIN_SESSION = {
-  user: { id: 'admin_123', roles: ['Tenant Admin'], customerCompanyId: null }
+  user: { id: 'admin_123', roles: ['Platform Admin'], customerCompanyId: null }
 }
 
 const FILL_AND_RETURN_ASSIGNMENT = {
@@ -203,5 +203,23 @@ describe('POST /api/customer/assignments/[id]/upload-submission', () => {
         )
       })
     )
+  })
+})
+
+describe('individual assignments', () => {
+  it('returns 404 for a colleague assignment and uploads nothing', async () => {
+    mockGetServerSession.mockResolvedValue(CUSTOMER_SESSION)
+    mockGetWithTemplate.mockResolvedValue({
+      ...FILL_AND_RETURN_ASSIGNMENT,
+      userId: 'user_999'
+    })
+    const res = await uploadSubmission(
+      multipartRequest('assignment_123', {
+        file: new File(['x'], 'completed.pdf', { type: 'application/pdf' })
+      }),
+      params('assignment_123')
+    )
+    expect(res.status).toBe(404)
+    expect(mockUploadSourceDocument).not.toHaveBeenCalled()
   })
 })

@@ -58,7 +58,7 @@ const CUSTOMER_SESSION = {
   user: { id: 'user_1', roles: ['Customer User'] }
 }
 const ADMIN_SESSION = {
-  user: { id: 'admin_1', roles: ['Tenant Admin'] }
+  user: { id: 'admin_1', roles: ['Platform Admin'] }
 }
 
 const BASE_USER = {
@@ -141,7 +141,7 @@ describe('GET /api/profile', () => {
     mockPrisma.user.findUnique.mockResolvedValue({
       ...BASE_USER,
       id: 'admin_1',
-      role: 'Tenant Admin',
+      role: 'Platform Admin',
       customerCompanyId: null
     })
     mockPrisma.customerCompany.findUnique.mockResolvedValue(null)

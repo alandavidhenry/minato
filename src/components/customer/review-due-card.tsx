@@ -11,6 +11,7 @@ interface DueTemplate {
   id: string
   title: string
   reviewDueAt: string
+  reviewPath: string
   status: ReviewStatus
 }
 
@@ -36,19 +37,21 @@ export function ReviewDueCard() {
   if (templates.length === 0) return null
 
   return (
-    <Link
-      href='/customer/admin/templates'
-      className='block rounded-md border p-4 transition-colors hover:bg-muted/50'
-    >
+    <div className='rounded-md border p-4'>
       <div className='flex items-center gap-2 text-sm font-medium'>
         <ClipboardCheck className='h-4 w-4 text-warning' />
-        {templates.length} template{templates.length === 1 ? '' : 's'} due for
+        {templates.length} document{templates.length === 1 ? '' : 's'} due for
         review
       </div>
       <ul className='mt-2 space-y-1 text-sm text-muted-foreground'>
         {templates.slice(0, 5).map((t) => (
           <li key={t.id} className='flex items-center gap-2'>
-            <span>{t.title}</span>
+            <Link
+              href={t.reviewPath}
+              className='underline underline-offset-4 hover:text-foreground'
+            >
+              {t.title}
+            </Link>
             <span>{new Date(t.reviewDueAt).toLocaleDateString('en-GB')}</span>
             <Badge
               variant={t.status === 'overdue' ? 'destructive' : 'secondary'}
@@ -59,6 +62,6 @@ export function ReviewDueCard() {
           </li>
         ))}
       </ul>
-    </Link>
+    </div>
   )
 }

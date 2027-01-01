@@ -5,6 +5,8 @@ import { Clock, FileIcon, Folder } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 
+import { useLibrary } from '@/app/documents/library-context'
+import { folderUrl, viewUrl } from '@/app/documents/library-path'
 import { Badge } from '@/components/ui/badge'
 import {
   Tooltip,
@@ -39,6 +41,7 @@ export function DocumentNameCell({
   const router = useRouter()
   const { data: session } = useSession()
   const [isLoading, setIsLoading] = useState(false)
+  const { basePath, rootPath } = useLibrary()
 
   // If it's a folder, display folder name directly
   // If it's a file, extract from path/filename
@@ -55,11 +58,10 @@ export function DocumentNameCell({
 
     if (isFolder) {
       // Navigate to the folder view
-      const encodedPath = encodeURIComponent(path)
-      router.push(`/documents?path=${encodedPath}`)
+      router.push(folderUrl(path, basePath, rootPath))
     } else if (type.toLowerCase().includes('pdf')) {
       // Navigate to PDF viewer for PDF files
-      router.push(`/documents/view/${encodeURIComponent(name)}`)
+      router.push(viewUrl(name, basePath, rootPath))
     } else {
       // Handle other file types with direct download
       handleDownload()

@@ -1,23 +1,14 @@
 // src/app/api/customer/completions/route.ts
 import { NextResponse } from 'next/server'
 
+import { requireSigner } from '@/lib/access'
 import { getCompletionsForUser } from '@/lib/completion-records'
-import { getServerSession } from '@/lib/session'
-import { CUSTOMER_ROLES } from '@/types/rbac'
 
 export async function GET() {
-  const session = await getServerSession()
-  const roles = session?.user?.roles ?? []
+  const access = await requireSigner()
+  if (access.response) return access.response
 
-  if (!roles.some((r) => CUSTOMER_ROLES.includes(r))) {
-    return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
-  }
-
-  const userId = session?.user?.id
-
-  if (!userId) {
-    return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
-  }
+  const userId = access.user.id
 
   try {
     const completions = await getCompletionsForUser(userId)

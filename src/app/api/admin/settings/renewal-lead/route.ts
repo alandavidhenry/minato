@@ -1,27 +1,23 @@
 import { NextRequest } from 'next/server'
 
+import { requireOwner } from '@/lib/access'
 import {
   DEFAULT_RENEWAL_LEAD_DAYS,
   isValidRenewalLeadDays,
   MAX_RENEWAL_LEAD_DAYS,
   MIN_RENEWAL_LEAD_DAYS
 } from '@/lib/completion-validity'
-import { getServerSession } from '@/lib/session'
 import {
   getAdminTenantId,
   getRenewalLeadDays,
   updateRenewalLeadDays
 } from '@/lib/user-database'
-import { ADMIN_ROLES, UserRole } from '@/types/rbac'
 
 export async function GET() {
-  const session = await getServerSession()
-  const roles = (session?.user?.roles ?? []) as UserRole[]
-  if (!session?.user?.id || !roles.some((r) => ADMIN_ROLES.includes(r))) {
-    return Response.json({ error: 'Unauthorized' }, { status: 401 })
-  }
+  const access = await requireOwner()
+  if (access.response) return access.response
 
-  const tenantId = await getAdminTenantId(session.user.id)
+  const tenantId = await getAdminTenantId(access.user.id)
   if (!tenantId)
     return Response.json({ error: 'No tenant found' }, { status: 404 })
 
@@ -34,11 +30,8 @@ export async function GET() {
 }
 
 export async function PATCH(req: NextRequest) {
-  const session = await getServerSession()
-  const roles = (session?.user?.roles ?? []) as UserRole[]
-  if (!session?.user?.id || !roles.some((r) => ADMIN_ROLES.includes(r))) {
-    return Response.json({ error: 'Unauthorized' }, { status: 401 })
-  }
+  const access = await requireOwner()
+  if (access.response) return access.response
 
   const body = await req.json()
   const renewalLeadDays = Number(body.renewalLeadDays)
@@ -52,7 +45,7 @@ export async function PATCH(req: NextRequest) {
     )
   }
 
-  const tenantId = await getAdminTenantId(session.user.id)
+  const tenantId = await getAdminTenantId(access.user.id)
   if (!tenantId)
     return Response.json({ error: 'No tenant found' }, { status: 404 })
 

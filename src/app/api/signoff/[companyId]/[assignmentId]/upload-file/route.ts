@@ -7,6 +7,7 @@ import { NextRequest, NextResponse } from 'next/server'
 
 import { getAssignmentWithTemplate } from '@/lib/assignments'
 import { getCustomerCompanyById } from '@/lib/customer-companies'
+import { formUploadPrefix } from '@/lib/file-access'
 import { getServerSession } from '@/lib/session'
 import { getUserById } from '@/lib/user-database'
 
@@ -32,7 +33,7 @@ export async function POST(
     const { companyId, assignmentId } = await params
 
     const company = await getCustomerCompanyById(companyId)
-    if (!company) {
+    if (!company || company.status === 'suspended') {
       return NextResponse.json({ error: 'Company not found' }, { status: 404 })
     }
 
@@ -58,7 +59,8 @@ export async function POST(
     if (
       !worker ||
       worker.customerCompanyId !== companyId ||
-      worker.email !== null
+      worker.email !== null ||
+      worker.deactivatedAt
     ) {
       return NextResponse.json(
         { error: 'Worker not found or not eligible for kiosk sign-off' },
@@ -105,7 +107,7 @@ export async function POST(
       process.env.AZURE_STORAGE_CONTAINER_NAME!
     )
     const sanitizedName = sanitizeFilename(file.name)
-    const blobPath = `form-uploads/${assignmentId}/${workerId}/${fieldId}-${Date.now()}-${sanitizedName}`
+    const blobPath = `${formUploadPrefix(assignmentId, workerId)}/${fieldId}-${Date.now()}-${sanitizedName}`
     const blockBlobClient = containerClient.getBlockBlobClient(blobPath)
     await blockBlobClient.uploadData(buffer, {
       blobHTTPHeaders: {

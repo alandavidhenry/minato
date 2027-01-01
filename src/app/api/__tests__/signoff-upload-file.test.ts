@@ -201,4 +201,38 @@ describe('POST /api/signoff/[companyId]/[assignmentId]/upload-file', () => {
       /^form-uploads\/assignment_1\/worker_1\/photo-/
     )
   })
+
+  const send = () =>
+    uploadFile(
+      multipartRequest(
+        'http://localhost/api/signoff/co_1/assignment_1/upload-file',
+        {
+          file: new File(['x'], 'a.png'),
+          fieldId: 'photo',
+          workerId: 'worker_1'
+        }
+      ),
+      params('co_1', 'assignment_1')
+    )
+
+  it('returns 404 for a suspended company', async () => {
+    mockGetCompanyById.mockResolvedValue({ ...COMPANY, status: 'suspended' })
+    const res = await send()
+    expect(res.status).toBe(404)
+    expect((await res.json()).error).toBe('Company not found')
+    expect(mockUploadData).not.toHaveBeenCalled()
+  })
+
+  it('returns 403 for a deactivated worker', async () => {
+    mockGetUserById.mockResolvedValue({
+      ...WORKER,
+      deactivatedAt: '2026-01-01T00:00:00.000Z'
+    })
+    const res = await send()
+    expect(res.status).toBe(403)
+    expect((await res.json()).error).toBe(
+      'Worker not found or not eligible for kiosk sign-off'
+    )
+    expect(mockUploadData).not.toHaveBeenCalled()
+  })
 })

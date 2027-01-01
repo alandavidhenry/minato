@@ -1,26 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
 
-import { getServerSession } from '@/lib/session'
+import { requireOwner } from '@/lib/access'
 import {
   areStaffAdmins,
   listReviewerCandidates,
   setTemplateReviewerIds
 } from '@/lib/template-approvals'
-import { ADMIN_ROLES } from '@/types/rbac'
-
-async function checkAdminPermission() {
-  const session = await getServerSession()
-  const roles = session?.user?.roles ?? []
-  return roles.some((r) => ADMIN_ROLES.includes(r))
-}
 
 export async function GET() {
-  if (!(await checkAdminPermission())) {
-    return NextResponse.json(
-      { error: 'Unauthorized. Admin access required.' },
-      { status: 403 }
-    )
-  }
+  const access = await requireOwner()
+  if (access.response) return access.response
 
   try {
     const candidates = await listReviewerCandidates()
@@ -36,12 +25,8 @@ export async function GET() {
 
 // Replaces the set of staff admins who can be picked as template reviewers.
 export async function PATCH(request: NextRequest) {
-  if (!(await checkAdminPermission())) {
-    return NextResponse.json(
-      { error: 'Unauthorized. Admin access required.' },
-      { status: 403 }
-    )
-  }
+  const access = await requireOwner()
+  if (access.response) return access.response
 
   const body = await request.json().catch(() => null)
   const reviewerIds = body?.reviewerIds

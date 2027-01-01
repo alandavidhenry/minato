@@ -6,25 +6,17 @@
 // Publish flow (human-review gate).
 import { NextRequest, NextResponse } from 'next/server'
 
+import { requireOwner } from '@/lib/access'
 import { generateComprehensionQuestions } from '@/lib/comprehension-question-generation'
 import { getTemplateSourceText } from '@/lib/comprehension-question-source'
 import { getDocumentTemplateById } from '@/lib/document-templates'
-import { getServerSession } from '@/lib/session'
-import { ADMIN_ROLES } from '@/types/rbac'
 
 export async function POST(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getServerSession()
-  const roles = session?.user?.roles ?? []
-
-  if (!roles.some((r) => ADMIN_ROLES.includes(r))) {
-    return NextResponse.json(
-      { error: 'Unauthorized. Admin access required.' },
-      { status: 403 }
-    )
-  }
+  const access = await requireOwner()
+  if (access.response) return access.response
 
   const { id } = await params
   const template = await getDocumentTemplateById(id)

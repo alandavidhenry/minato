@@ -1,25 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server'
 
+import { requireCompany } from '@/lib/access'
 import {
   createDocumentTemplate,
   getDocumentTemplatesByOwnerCompany
 } from '@/lib/document-templates'
+import { isAllowedTemplateBlobPath } from '@/lib/file-access'
 import { isValidReviewPeriod } from '@/lib/review-dates'
-import { getServerSession } from '@/lib/session'
-import { UserRole } from '@/types/rbac'
 
 export async function GET() {
-  const session = await getServerSession()
-  const roles = session?.user?.roles ?? []
-
-  if (!roles.includes(UserRole.CUSTOMER_ADMIN)) {
-    return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
-  }
-
-  const companyId = session?.user?.customerCompanyId
-  if (!companyId) {
-    return NextResponse.json({ error: 'No company assigned.' }, { status: 403 })
-  }
+  const access = await requireCompany('admin')
+  if (access.response) return access.response
+  const { companyId } = access
 
   try {
     const templates = await getDocumentTemplatesByOwnerCompany(companyId)
@@ -34,17 +26,9 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
-  const session = await getServerSession()
-  const roles = session?.user?.roles ?? []
-
-  if (!roles.includes(UserRole.CUSTOMER_ADMIN)) {
-    return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
-  }
-
-  const companyId = session?.user?.customerCompanyId
-  if (!companyId) {
-    return NextResponse.json({ error: 'No company assigned.' }, { status: 403 })
-  }
+  const access = await requireCompany('admin')
+  if (access.response) return access.response
+  const { companyId } = access
 
   try {
     const {
@@ -66,12 +50,32 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    // Risk assessments are created through the risk-assessments route
+    if (
+      sourceType !== undefined &&
+      sourceType !== 'form' &&
+      sourceType !== 'upload'
+    ) {
+      return NextResponse.json(
+        { error: 'Invalid template type' },
+        { status: 400 }
+      )
+    }
+
     if (
       reviewPeriodMonths !== undefined &&
       !isValidReviewPeriod(reviewPeriodMonths)
     ) {
       return NextResponse.json(
         { error: 'reviewPeriodMonths must be a whole number of months, 1-120' },
+        { status: 400 }
+      )
+    }
+
+    const paths = [sourceDocBlobPath, sourceDocOriginalBlobPath]
+    if (!paths.every((p) => isAllowedTemplateBlobPath(p, { companyId }))) {
+      return NextResponse.json(
+        { error: 'Invalid document path' },
         { status: 400 }
       )
     }
@@ -87,8 +91,9 @@ export async function POST(request: NextRequest) {
       sourceDocOriginalBlobPath,
       sourceDocFileName,
       reviewPeriodMonths,
-      // The creating company admin owns the review by default
-      reviewOwnerId: session?.user?.id
+      // The creator owns the review by default. Support is not a member of the
+      // company, so leaves it unowned
+      reviewOwnerId: access.isSupport ? undefined : access.user.id
     })
 
     if (!template) {

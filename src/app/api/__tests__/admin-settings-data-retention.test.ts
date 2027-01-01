@@ -23,7 +23,7 @@ vi.mock('@/lib/user-database', () => ({
   updateCompletionRetentionYears: mockUpdateCompletionRetentionYears
 }))
 
-const ADMIN_SESSION = { user: { id: 'admin_1', roles: ['Tenant Admin'] } }
+const ADMIN_SESSION = { user: { id: 'admin_1', roles: ['Platform Admin'] } }
 const NON_ADMIN_SESSION = { user: { id: 'user_1', roles: ['Customer User'] } }
 
 function patchRequest(body: unknown) {
@@ -42,16 +42,16 @@ beforeEach(() => {
 })
 
 describe('GET /api/admin/settings/data-retention', () => {
-  it('returns 401 when not logged in', async () => {
+  it('returns 403 when not logged in', async () => {
     mockGetServerSession.mockResolvedValue(null)
     const res = await GET()
-    expect(res.status).toBe(401)
+    expect(res.status).toBe(403)
   })
 
-  it('returns 401 for non-admin', async () => {
+  it('returns 403 for non-admin', async () => {
     mockGetServerSession.mockResolvedValue(NON_ADMIN_SESSION)
     const res = await GET()
-    expect(res.status).toBe(401)
+    expect(res.status).toBe(403)
   })
 
   it('returns 404 when no tenant found', async () => {
@@ -73,10 +73,10 @@ describe('GET /api/admin/settings/data-retention', () => {
 })
 
 describe('PATCH /api/admin/settings/data-retention', () => {
-  it('returns 401 when not admin', async () => {
+  it('returns 403 when not admin', async () => {
     mockGetServerSession.mockResolvedValue(NON_ADMIN_SESSION)
     const res = await PATCH(patchRequest({ retentionYears: 7 }))
-    expect(res.status).toBe(401)
+    expect(res.status).toBe(403)
   })
 
   it('returns 400 for a non-integer value', async () => {

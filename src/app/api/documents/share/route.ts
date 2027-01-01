@@ -1,16 +1,15 @@
 // src/app/api/documents/share/route.ts
 import { NextRequest, NextResponse } from 'next/server'
 
+import { allows } from '@/app/api/documents/allow'
 import { buildContentDisposition } from '@/lib/content-disposition'
-import { getServerSession } from '@/lib/session'
+import { requireFileScope } from '@/lib/file-scope'
+import { parseShareDays } from '@/lib/share-expiry'
 import { generateSasToken } from '@/lib/storage'
 
 export async function GET(request: NextRequest) {
-  // Check authentication
-  const session = await getServerSession()
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
+  const access = await requireFileScope()
+  if (access.response) return access.response
 
   const searchParams = request.nextUrl.searchParams
   const name = searchParams.get('name')
@@ -20,14 +19,12 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Name is required' }, { status: 400 })
   }
 
-  // Parse expiration days (default to 7 if not specified or invalid)
-  let expirationDays = 7
-  if (expirationDaysParam) {
-    const parsed = parseInt(expirationDaysParam)
-    if (!isNaN(parsed) && parsed > 0) {
-      expirationDays = parsed
-    }
+  // A link works for anyone who has it, so making one takes more than viewing
+  if (!allows(access.scope, name, 'read') || !access.scope.canWrite) {
+    return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
   }
+
+  const expirationDays = parseShareDays(expirationDaysParam)
 
   try {
     // Generate a SAS token with the specified expiration

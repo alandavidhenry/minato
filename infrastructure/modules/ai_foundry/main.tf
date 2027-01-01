@@ -45,6 +45,32 @@ resource "azurerm_cognitive_deployment" "comprehension_questions" {
   version_upgrade_option = var.model_version_upgrade_option
 }
 
+# Optional second deployment for drafting risk assessments. A stronger model is
+# worth its cost here, because a missed hazard matters more than the token
+# price. Without it, the app drafts with the question model above.
+resource "azurerm_cognitive_deployment" "risk_assessments" {
+  count = var.risk_assessment_model == null ? 0 : 1
+
+  name                 = "risk-assessments"
+  cognitive_account_id = azurerm_cognitive_account.ai_foundry.id
+
+  model {
+    format  = "OpenAI"
+    name    = var.risk_assessment_model.name
+    version = var.risk_assessment_model.version
+  }
+
+  sku {
+    name     = var.model_deployment_sku_name
+    capacity = var.risk_assessment_model.capacity
+  }
+
+  version_upgrade_option = var.model_version_upgrade_option
+
+  # Azure refuses two deployment changes on one account at the same time
+  depends_on = [azurerm_cognitive_deployment.comprehension_questions]
+}
+
 resource "azurerm_key_vault_secret" "ai_foundry_endpoint" {
   name         = "ai-foundry-endpoint"
   value        = azurerm_cognitive_account.ai_foundry.endpoint

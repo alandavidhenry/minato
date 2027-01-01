@@ -1,12 +1,11 @@
 import { NextResponse } from 'next/server'
 
+import { requireOwner } from '@/lib/access'
 import { getDocumentTemplateById } from '@/lib/document-templates'
-import { getServerSession } from '@/lib/session'
 import {
   approveTemplateChange,
   notifyNewVersionAssignments
 } from '@/lib/template-approvals'
-import { ADMIN_ROLES } from '@/types/rbac'
 import type { TemplateApprovalFailure } from '@/types/template-approval'
 
 const FAILURE_RESPONSES: Record<
@@ -38,18 +37,12 @@ export async function POST(
   _request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getServerSession()
-  const roles = session?.user?.roles ?? []
-  if (!session?.user?.id || !roles.some((r) => ADMIN_ROLES.includes(r))) {
-    return NextResponse.json(
-      { error: 'Unauthorized. Admin access required.' },
-      { status: 403 }
-    )
-  }
+  const access = await requireOwner()
+  if (access.response) return access.response
 
   try {
     const { id } = await params
-    const result = await approveTemplateChange(id, session.user.id)
+    const result = await approveTemplateChange(id, access.user.id)
 
     if (!result.ok) {
       const failure = FAILURE_RESPONSES[result.reason]

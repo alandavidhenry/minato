@@ -11,4 +11,6 @@ export interface Document {
   originalName?: string
   isFolder?: boolean
   path?: string
+  /** May be opened but not moved, renamed, versioned or deleted */
+  readOnly?: boolean
 }

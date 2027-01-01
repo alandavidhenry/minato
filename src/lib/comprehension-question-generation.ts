@@ -7,7 +7,13 @@
 // through the existing template-editing flow (human-review gate).
 import type { ComprehensionQuestion } from '@/types/comprehension-question'
 
-const DEFAULT_API_VERSION = '2024-10-21'
+import { requestJson } from './ai-foundry'
+import {
+  failAiGeneration,
+  finishAiGeneration,
+  reserveAiGeneration
+} from './ai-usage'
+
 const DEFAULT_QUESTION_COUNT = 3
 
 interface RawGeneratedQuestion {
@@ -54,66 +60,16 @@ function buildPrompt(sourceText: string, count: number): string {
   )
 }
 
-export async function generateComprehensionQuestions(
-  sourceText: string,
-  count: number = DEFAULT_QUESTION_COUNT
-): Promise<ComprehensionQuestion[]> {
-  const endpoint = process.env.AI_FOUNDRY_ENDPOINT
-  const apiKey = process.env.AI_FOUNDRY_KEY
-  const deploymentName = process.env.AI_FOUNDRY_DEPLOYMENT_NAME
-  if (!endpoint || !apiKey || !deploymentName) {
-    throw new Error(
-      'AI_FOUNDRY_ENDPOINT, AI_FOUNDRY_KEY, and AI_FOUNDRY_DEPLOYMENT_NAME must be configured to generate comprehension questions.'
-    )
-  }
-  const apiVersion = process.env.AI_FOUNDRY_API_VERSION ?? DEFAULT_API_VERSION
-
-  const url = `${endpoint.replace(/\/$/, '')}/openai/deployments/${deploymentName}/chat/completions?api-version=${apiVersion}`
-
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'api-key': apiKey
-    },
-    body: JSON.stringify({
-      messages: [
-        {
-          role: 'system',
-          content:
-            'You write concise, accurate multiple-choice comprehension questions for health & safety documents.'
-        },
-        { role: 'user', content: buildPrompt(sourceText, count) }
-      ],
-      response_format: { type: 'json_object' },
-      temperature: 0.3
-    })
+async function requestQuestions(sourceText: string, count: number) {
+  const { data, ...usage } = await requestJson({
+    task: 'Comprehension question generation',
+    deployment: process.env.AI_FOUNDRY_DEPLOYMENT_NAME,
+    system:
+      'You write concise, accurate multiple-choice comprehension questions for health & safety documents.',
+    user: buildPrompt(sourceText, count),
+    temperature: 0.3
   })
-
-  if (!response.ok) {
-    const detail = await response.text().catch(() => '')
-    throw new Error(
-      `Comprehension question generation failed (${response.status} ${response.statusText})` +
-        (detail ? `: ${detail}` : '')
-    )
-  }
-
-  const payload = await response.json()
-  const content = payload?.choices?.[0]?.message?.content
-  if (typeof content !== 'string') {
-    throw new Error(
-      'Comprehension question generation failed: model returned no content.'
-    )
-  }
-
-  let parsed: { questions?: RawGeneratedQuestion[] }
-  try {
-    parsed = JSON.parse(content)
-  } catch {
-    throw new Error(
-      'Comprehension question generation failed: model response was not valid JSON.'
-    )
-  }
+  const parsed = (data ?? {}) as { questions?: RawGeneratedQuestion[] }
 
   const rawQuestions = Array.isArray(parsed.questions) ? parsed.questions : []
   const validQuestions: ComprehensionQuestion[] = rawQuestions
@@ -130,5 +86,38 @@ export async function generateComprehensionQuestions(
     )
   }
 
-  return validQuestions
+  return { questions: validQuestions, usage }
+}
+
+/** For owner admins, whose use is not limited */
+export async function generateComprehensionQuestions(
+  sourceText: string,
+  count: number = DEFAULT_QUESTION_COUNT
+): Promise<ComprehensionQuestion[]> {
+  return (await requestQuestions(sourceText, count)).questions
+}
+
+/** For a company: null when its monthly allowance is used up */
+export async function suggestCompanyQuestions(
+  sourceText: string,
+  { companyId, userId }: { companyId: string; userId: string }
+): Promise<ComprehensionQuestion[] | null> {
+  const reservation = await reserveAiGeneration({
+    companyId,
+    userId,
+    kind: 'questions'
+  })
+  if (!reservation.ok) return null
+
+  try {
+    const { questions, usage } = await requestQuestions(
+      sourceText,
+      DEFAULT_QUESTION_COUNT
+    )
+    await finishAiGeneration(reservation.id, usage)
+    return questions
+  } catch (error) {
+    await failAiGeneration(reservation.id)
+    throw error
+  }
 }

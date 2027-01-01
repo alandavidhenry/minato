@@ -5,32 +5,22 @@
 // and only persists them via the existing Save/Publish flow.
 import { NextRequest, NextResponse } from 'next/server'
 
-import { generateComprehensionQuestions } from '@/lib/comprehension-question-generation'
+import { requireCompany } from '@/lib/access'
+import { getCompanyTemplate } from '@/lib/company-template-access'
+import { suggestCompanyQuestions } from '@/lib/comprehension-question-generation'
 import { getTemplateSourceText } from '@/lib/comprehension-question-source'
-import { getDocumentTemplateById } from '@/lib/document-templates'
-import { getServerSession } from '@/lib/session'
-import { UserRole } from '@/types/rbac'
 
 export async function POST(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getServerSession()
-  const roles = session?.user?.roles ?? []
-
-  if (!roles.includes(UserRole.CUSTOMER_ADMIN)) {
-    return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
-  }
-
-  const companyId = session?.user?.customerCompanyId
-  if (!companyId) {
-    return NextResponse.json({ error: 'No company assigned.' }, { status: 403 })
-  }
+  const access = await requireCompany('admin')
+  if (access.response) return access.response
 
   const { id } = await params
-  const template = await getDocumentTemplateById(id)
+  const template = await getCompanyTemplate(id, access)
 
-  if (!template || template.ownerCompanyId !== companyId) {
+  if (!template) {
     return NextResponse.json({ error: 'Template not found' }, { status: 404 })
   }
 
@@ -50,7 +40,19 @@ export async function POST(
   }
 
   try {
-    const questions = await generateComprehensionQuestions(sourceText)
+    const questions = await suggestCompanyQuestions(sourceText, {
+      companyId: access.companyId,
+      userId: access.user.id
+    })
+    if (!questions) {
+      return NextResponse.json(
+        {
+          error:
+            'Your company has used all its question suggestions for this month. You can still write your own.'
+        },
+        { status: 429 }
+      )
+    }
     return NextResponse.json({ questions })
   } catch (error) {
     console.error('Error generating comprehension questions:', error)

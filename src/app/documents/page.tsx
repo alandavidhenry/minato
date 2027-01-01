@@ -6,17 +6,13 @@ import { CreateFolderButton } from '@/components/create-folder-button'
 import { DocumentBreadcrumb } from '@/components/document-breadcrumb'
 import { DragDropUploader } from '@/components/drag-drop-uploader'
 import { UpLevelButton } from '@/components/up-level-button'
+import { SYSTEM_FOLDERS } from '@/lib/company-folder'
 import { formatSize, getFileManager } from '@/lib/file-system'
 import { listBlobs } from '@/lib/list-blobs'
 
 import { DataTable } from './data-table'
 
 export const dynamic = 'force-dynamic'
-
-// Folders managed by the system API — not user-created company folders.
-// Hide these from the root browser so admins don't accidentally browse or
-// modify programmatically-stored blobs (completion PDFs, template files).
-const SYSTEM_FOLDERS = new Set(['completions', 'templates'])
 
 export default async function DocumentsPage({
   searchParams

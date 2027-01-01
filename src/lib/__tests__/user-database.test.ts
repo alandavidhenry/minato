@@ -22,6 +22,7 @@ import {
   updateRenewalLeadDays,
   updateCompanyReviewPeriodMonths,
   updateReviewPeriodMonths,
+  setUserActive,
   updateUser,
   updateUserProfile,
   verifyPasswordById,
@@ -35,6 +36,7 @@ const { mockPrisma, mockBcrypt } = vi.hoisted(() => {
       findMany: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
+      updateMany: vi.fn(),
       delete: vi.fn()
     },
     tenant: {
@@ -260,6 +262,23 @@ describe('getUserById', () => {
   })
 })
 
+describe('deactivatedAt', () => {
+  it('is null for an active user', async () => {
+    mockPrisma.user.findUnique.mockResolvedValue(BASE_USER)
+    expect((await getUserById('cuid_abc123'))?.deactivatedAt).toBeNull()
+  })
+
+  it('is an ISO string for a deactivated user', async () => {
+    mockPrisma.user.findUnique.mockResolvedValue({
+      ...BASE_USER,
+      deactivatedAt: new Date('2026-02-03T04:05:06.000Z')
+    })
+    expect((await getUserById('cuid_abc123'))?.deactivatedAt).toBe(
+      '2026-02-03T04:05:06.000Z'
+    )
+  })
+})
+
 describe('getAllUsers', () => {
   it('returns an empty array when there are no users', async () => {
     mockPrisma.user.findMany.mockResolvedValue([])
@@ -278,7 +297,40 @@ describe('getAllUsers', () => {
   })
 })
 
+describe('setUserActive', () => {
+  it('signs a disabled person out and cancels their links', async () => {
+    mockPrisma.user.update.mockResolvedValue({ email: 'a@example.com' })
+    expect(await setUserActive('u1', false)).toBe(true)
+    expect(mockPrisma.user.update.mock.calls.at(-1)![0].data).toEqual({
+      deactivatedAt: expect.any(Date)
+    })
+    expect(mockPrisma.session.deleteMany).toHaveBeenCalledWith({
+      where: { userId: 'u1' }
+    })
+    expect(mockPrisma.passwordReset.deleteMany).toHaveBeenCalledWith({
+      where: { email: 'a@example.com' }
+    })
+  })
+
+  it('enables again', async () => {
+    mockPrisma.user.update.mockResolvedValue({ email: null })
+    expect(await setUserActive('u1', true)).toBe(true)
+    expect(mockPrisma.user.update.mock.calls.at(-1)![0].data).toEqual({
+      deactivatedAt: null
+    })
+  })
+})
+
 describe('updateUser', () => {
+  it('drops access and line manager when the company changes', async () => {
+    mockPrisma.user.update.mockResolvedValue(BASE_USER)
+    await updateUser('u1', { customerCompanyId: 'c2' })
+    expect(mockPrisma.user.updateMany).toHaveBeenCalledWith({
+      where: { id: 'u1', NOT: { customerCompanyId: 'c2' } },
+      data: { companyPermissions: [], lineManagerId: null }
+    })
+  })
+
   it('updates the user and returns true', async () => {
     mockPrisma.user.update.mockResolvedValue({
       ...BASE_USER,
@@ -425,7 +477,8 @@ const EMAIL_USER_DATA: UserData = {
   employeeNumber: null,
   dateOfBirth: null,
   createdAt: '2024-01-01T00:00:00.000Z',
-  customerCompanyId: null
+  customerCompanyId: null,
+  deactivatedAt: null
 }
 
 const NO_EMAIL_USER_DATA: UserData = {
@@ -919,5 +972,50 @@ describe('company review period override', () => {
     })
     mockPrisma.customerCompany.update.mockRejectedValue(new Error('x'))
     expect(await updateCompanyReviewPeriodMonths('company_1', 6)).toBe(false)
+  })
+})
+
+describe('resolveEmailRecipients and deactivated people', () => {
+  const base = {
+    role: 'Customer User',
+    jobRole: null,
+    lineManagerId: null,
+    employeeNumber: null,
+    dateOfBirth: null,
+    createdAt: '',
+    customerCompanyId: 'c',
+    deactivatedAt: null
+  }
+  const worker = {
+    ...base,
+    id: 'w',
+    email: null,
+    displayName: 'W',
+    lineManagerId: 'm'
+  }
+
+  it('skips a deactivated person and their line manager', async () => {
+    mockPrisma.user.findUnique.mockClear()
+    const gone = { deactivatedAt: '2024-01-01' }
+    expect(
+      await resolveEmailRecipients([
+        { ...base, id: 'a', email: 'a@co.com', displayName: 'A', ...gone },
+        { ...worker, ...gone }
+      ])
+    ).toEqual([])
+    expect(mockPrisma.user.findUnique).not.toHaveBeenCalled()
+  })
+
+  it('skips a deactivated line manager', async () => {
+    mockPrisma.user.findUnique.mockResolvedValue({
+      ...base,
+      id: 'm',
+      email: 'm@co.com',
+      displayName: 'M',
+      createdAt: new Date(),
+      dateOfBirth: null,
+      deactivatedAt: new Date()
+    })
+    expect(await resolveEmailRecipients([worker])).toEqual([])
   })
 })

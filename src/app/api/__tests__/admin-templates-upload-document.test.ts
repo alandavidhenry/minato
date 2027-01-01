@@ -15,7 +15,7 @@ vi.mock('@/lib/document-upload', () => ({
   uploadSourceDocument: mockUploadSourceDocument
 }))
 
-const ADMIN_SESSION = { user: { id: 'admin_123', roles: ['Tenant Admin'] } }
+const ADMIN_SESSION = { user: { id: 'admin_123', roles: ['Platform Admin'] } }
 const CUSTOMER_SESSION = { user: { id: 'user_123', roles: ['Customer User'] } }
 
 function multipartRequest(fields: Record<string, string | File>): NextRequest {

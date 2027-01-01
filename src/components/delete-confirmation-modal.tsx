@@ -4,6 +4,7 @@
 import { AlertTriangle, Trash2, X } from 'lucide-react'
 import { useState, useMemo } from 'react'
 
+import { toRelativePath } from '@/app/documents/library-path'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -25,6 +26,8 @@ interface DeleteConfirmationModalProps {
   readonly onConfirm: () => void
   readonly onCancel: () => void
   readonly isDeleting: boolean
+  // Company folder to leave out of the names shown
+  readonly rootPath?: string
 }
 
 export function DeleteConfirmationModal({
@@ -32,7 +35,8 @@ export function DeleteConfirmationModal({
   fileNames,
   onConfirm,
   onCancel,
-  isDeleting
+  isDeleting,
+  rootPath
 }: DeleteConfirmationModalProps) {
   const [isVisible, setIsVisible] = useState(true)
 
@@ -51,6 +55,8 @@ export function DeleteConfirmationModal({
 
     return []
   }, [items, fileNames])
+
+  const label = (name: string) => toRelativePath(name, rootPath)
 
   const itemCount = normalizedItems.length
   const isMultiple = itemCount > 1
@@ -82,7 +88,7 @@ export function DeleteConfirmationModal({
       if (item.isFolder) {
         return `Are you sure you want to delete folder "${item.name}"?`
       }
-      return `Are you sure you want to delete "${item.name}"?`
+      return `Are you sure you want to delete "${label(item.name)}"?`
     }
 
     return 'Are you sure you want to delete this item?'
@@ -122,7 +128,7 @@ export function DeleteConfirmationModal({
                     >
                       {item.isFolder
                         ? `📁 ${item.name} (folder)`
-                        : `📄 ${item.name}`}
+                        : `📄 ${label(item.name)}`}
                     </li>
                   ))}
                 </ul>

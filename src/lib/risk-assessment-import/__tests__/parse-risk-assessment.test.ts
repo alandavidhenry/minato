@@ -141,7 +141,6 @@ describe('parseRiskAssessment', () => {
       ],
       notes: '',
       reviewPeriodMonths: 24,
-      signatureBlocks: [{ role: null }],
       hazards: [
         {
           id: 'h1',
@@ -275,7 +274,7 @@ describe('parseRiskAssessment', () => {
     expect(result.content?.notices).toHaveLength(1)
   })
 
-  it('puts single lines above the first hazard in notes, not notices', () => {
+  it('puts single lines above the first hazard in notices, and leaves notes empty', () => {
     const result = parseRiskAssessment(
       FILE,
       document(
@@ -285,10 +284,13 @@ describe('parseRiskAssessment', () => {
       )
     )
 
-    expect(result.content?.notes).toBe(
-      'Young people need a mentor\nSee also H&S Management System 03.038'
+    expect(result.content?.notes).toBe('')
+    expect(result.content?.notices).toEqual(
+      expect.arrayContaining([
+        'Young people need a mentor',
+        'See also H&S Management System 03.038'
+      ])
     )
-    expect(result.content?.notices).not.toContain('Young people need a mentor')
   })
 
   it('keeps a line between hazards as a notice, not a note', () => {
@@ -305,7 +307,7 @@ describe('parseRiskAssessment', () => {
     expect(result.content?.notices).toContain('Safe stop: apply the handbrake')
   })
 
-  it('reads one or two signature blocks and their roles from the footer', () => {
+  it('drops the signature roles but still counts the signature rows', () => {
     const result = parseRiskAssessment(
       FILE,
       document(
@@ -321,27 +323,9 @@ describe('parseRiskAssessment', () => {
       )
     )
 
-    expect(result.content?.signatureBlocks).toEqual([
-      { role: 'Young / Work Experience Person' },
-      { role: 'Mentor / Manager' }
-    ])
+    expect(result.content).not.toHaveProperty('signatureBlocks')
     expect(result.dropped.signatureRowCount).toBe(3)
     expect(result.warnings).toEqual([])
-  })
-
-  it('keeps two signature blocks and warns when there are more', () => {
-    const result = parseRiskAssessment(
-      FILE,
-      document(
-        hazardRow('Fire', 'Anyone', 'Extinguishers.', 'None.'),
-        row(['Signed (A)', 3], ['Signed (B)', 3], ['Signed (C)', 3])
-      )
-    )
-
-    expect(result.content?.signatureBlocks).toHaveLength(2)
-    expect(result.warnings).toContainEqual({
-      code: 'signature-blocks-unsupported'
-    })
   })
 
   it('reads the Maximum Review Period and warns when it cannot be read', () => {
@@ -366,7 +350,7 @@ describe('parseRiskAssessment', () => {
     })
   })
 
-  it('reads the review period from the first line of its cell and keeps the rest as a note', () => {
+  it('reads the review period from the first line of its cell and keeps the rest as a notice', () => {
     const result = parseRiskAssessment(FILE, [
       {
         kind: 'table',
@@ -384,7 +368,8 @@ describe('parseRiskAssessment', () => {
     ])
 
     expect(result.content?.reviewPeriodMonths).toBe(24)
-    expect(result.content?.notes).toBe('(Employees consulted monthly)')
+    expect(result.content?.notes).toBe('')
+    expect(result.content?.notices).toContain('(Employees consulted monthly)')
     expect(result.warnings).toEqual([])
   })
 

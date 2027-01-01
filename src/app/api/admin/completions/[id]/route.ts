@@ -1,6 +1,7 @@
 // src/app/api/admin/completions/[id]/route.ts
 import { NextRequest, NextResponse } from 'next/server'
 
+import { requireOwner } from '@/lib/access'
 import {
   deleteCompletionRecord,
   getCompletionById
@@ -9,27 +10,18 @@ import {
   getRetentionEndDate,
   isWithinRetentionPeriod
 } from '@/lib/data-retention'
-import { getServerSession } from '@/lib/session'
 import { deleteBlob } from '@/lib/storage'
 import {
   getAdminTenantId,
   getCompletionRetentionYears
 } from '@/lib/user-database'
-import { ADMIN_ROLES } from '@/types/rbac'
 
 export async function DELETE(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getServerSession()
-  const roles = session?.user?.roles ?? []
-
-  if (!roles.some((r) => ADMIN_ROLES.includes(r))) {
-    return NextResponse.json(
-      { error: 'Unauthorized. Admin access required.' },
-      { status: 403 }
-    )
-  }
+  const access = await requireOwner()
+  if (access.response) return access.response
 
   try {
     const { id } = await params
@@ -42,14 +34,9 @@ export async function DELETE(
       )
     }
 
-    const tenantId = session?.user?.id
-      ? await getAdminTenantId(session.user.id)
-      : null
+    const tenantId = await getAdminTenantId(access.user.id)
     if (!tenantId) {
-      return NextResponse.json(
-        { error: 'Unable to verify the data retention policy.' },
-        { status: 500 }
-      )
+      return NextResponse.json({ error: 'No tenant found' }, { status: 404 })
     }
 
     const retentionYears = await getCompletionRetentionYears(tenantId)

@@ -2,8 +2,10 @@
 import { BlobServiceClient } from '@azure/storage-blob'
 import { NextRequest, NextResponse } from 'next/server'
 
+import { allowsNew } from '@/app/api/documents/allow'
 import { logActivity, ActivityType } from '@/lib/activity-logger'
-import { getServerSession } from '@/lib/session'
+import { normaliseBlobPath } from '@/lib/file-access'
+import { requireFileScope } from '@/lib/file-scope'
 import {
   parseFileName,
   createVersionedFileName,
@@ -11,11 +13,8 @@ import {
 } from '@/lib/version-manager'
 
 export async function POST(request: NextRequest) {
-  // Check authentication
-  const session = await getServerSession()
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
+  const access = await requireFileScope()
+  if (access.response) return access.response
 
   try {
     const formData = await request.formData()
@@ -39,6 +38,23 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    // Determine the full path including folder if specified
+    const basePath = folderPath ? `${folderPath}/` : ''
+
+    // A new version is stored beside the original, not under the upload's name
+    const intended = `${basePath}${
+      isNewVersion && originalFileName ? originalFileName : file.name
+    }`
+
+    // Check before the existence lookup below touches storage
+    if (
+      normaliseBlobPath(file.name) === null ||
+      (originalFileName && normaliseBlobPath(originalFileName) === null) ||
+      !allowsNew(access.scope, intended)
+    ) {
+      return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
+    }
+
     // Convert file to buffer
     const arrayBuffer = await file.arrayBuffer()
     // Convert ArrayBuffer to Buffer
@@ -53,9 +69,6 @@ export async function POST(request: NextRequest) {
     )
 
     let fileName = file.name
-
-    // Determine the full path including folder if specified
-    const basePath = folderPath ? `${folderPath}/` : ''
 
     if (isNewVersion && originalFileName) {
       // This is a new version of an existing file
@@ -82,6 +95,11 @@ export async function POST(request: NextRequest) {
     // Construct the full path including any folder
     const fullPath = `${basePath}${fileName}`
 
+    // The versioned name is what gets written, so check it too
+    if (!allowsNew(access.scope, fullPath)) {
+      return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
+    }
+
     const uploadBlobClient = containerClient.getBlockBlobClient(fullPath)
     await uploadBlobClient.uploadData(buffer, {
       blobHTTPHeaders: {
@@ -89,10 +107,10 @@ export async function POST(request: NextRequest) {
       }
     })
 
-    if (session?.user) {
+    if (access.user) {
       await logActivity({
-        userId: session.user.id,
-        userName: session.user.name ?? session.user.email ?? 'Unknown user',
+        userId: access.user.id,
+        userName: access.user.name ?? access.user.email ?? 'Unknown user',
         fileName: fullPath,
         activityType: isNewVersion
           ? ActivityType.NEW_VERSION

@@ -4,6 +4,7 @@
 import { FolderPlus } from 'lucide-react'
 import { useState } from 'react'
 
+import { toRelativePath } from '@/app/documents/library-path'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -21,12 +22,16 @@ interface CreateFolderModalProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   currentPath?: string
+  rootPath?: string
+  rootLabel?: string
 }
 
 export function CreateFolderModal({
   open,
   onOpenChange,
-  currentPath = ''
+  currentPath = '',
+  rootPath = '',
+  rootLabel = 'Root'
 }: CreateFolderModalProps) {
   const { data: session } = useSession()
   const [folderName, setFolderName] = useState('')
@@ -113,7 +118,7 @@ export function CreateFolderModal({
             Enter a name for your new folder.
             {currentPath && (
               <span className='block mt-1 text-xs'>
-                Location: {currentPath || 'Root'}
+                Location: {toRelativePath(currentPath, rootPath) || rootLabel}
               </span>
             )}
           </DialogDescription>

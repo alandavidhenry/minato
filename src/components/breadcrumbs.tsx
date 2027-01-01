@@ -22,7 +22,11 @@ const ROUTE_LABELS: Record<string, string> = {
   '/customer/documents': 'My Documents',
   '/customer/completions': 'Completed Forms',
   '/customer/admin/completions': 'Team Compliance',
-  '/customer/admin/templates': 'Company Templates'
+  '/customer/admin/templates': 'Company Templates',
+  '/customer/admin/risk-assessments': 'Risk assessments',
+  '/customer/admin/risk-assessments/new': 'Draft with AI',
+  '/customer/admin/users': 'Users',
+  '/customer/files': 'Files'
 }
 
 // Route-grouping segments that never have a page of their own — always
@@ -36,7 +40,7 @@ const FOLD_SEGMENTS = new Set(['view', 'complete'])
 
 // Routes that render their own in-page breadcrumb (e.g. the file browser's
 // folder path) — skip the global breadcrumb entirely to avoid doubling up.
-const EXCLUDED_PREFIXES = ['/documents']
+const EXCLUDED_PREFIXES = ['/documents', '/customer/files']
 
 const ID_LIKE = /^[a-z0-9]{20,}$/i
 

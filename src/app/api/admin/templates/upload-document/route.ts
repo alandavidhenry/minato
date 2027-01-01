@@ -5,26 +5,15 @@
 // DocumentTemplate via the create/update/publish-version routes.
 import { NextRequest, NextResponse } from 'next/server'
 
+import { requireOwner } from '@/lib/access'
 import { uploadSourceDocument } from '@/lib/document-upload'
-import { getServerSession } from '@/lib/session'
 import { generateVersionId } from '@/lib/version-manager'
-import { ADMIN_ROLES } from '@/types/rbac'
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024 // 10MB
 
-async function checkAdminPermission() {
-  const session = await getServerSession()
-  const roles = session?.user?.roles ?? []
-  return roles.some((r) => ADMIN_ROLES.includes(r))
-}
-
 export async function POST(request: NextRequest) {
-  if (!(await checkAdminPermission())) {
-    return NextResponse.json(
-      { error: 'Unauthorized. Admin access required.' },
-      { status: 403 }
-    )
-  }
+  const access = await requireOwner()
+  if (access.response) return access.response
 
   try {
     const body = await request.formData()

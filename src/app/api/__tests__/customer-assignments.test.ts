@@ -132,7 +132,7 @@ const NO_COMPANY_SESSION = {
 const ADMIN_SESSION = {
   user: {
     id: 'admin_123',
-    roles: ['Tenant Admin'],
+    roles: ['Platform Admin'],
     customerCompanyId: null,
     jobRole: null
   }
@@ -1036,6 +1036,16 @@ describe('GET /api/customer/assignments/[id]/download', () => {
     expect(res.status).toBe(403)
   })
 
+  it("returns 404 for a colleague's individual assignment", async () => {
+    mockGetServerSession.mockResolvedValue(CUSTOMER_SESSION)
+    mockGetById.mockResolvedValue({ ...BASE_ASSIGNMENT, userId: 'colleague' })
+    const req = new NextRequest(
+      'http://localhost/api/customer/assignments/assignment_123/download'
+    )
+    const res = await downloadAssignment(req, params('assignment_123'))
+    expect(res.status).toBe(404)
+  })
+
   it('returns 404 when assignment not found', async () => {
     mockGetServerSession.mockResolvedValue(CUSTOMER_SESSION)
     mockGetById.mockResolvedValue(null)
@@ -1113,6 +1123,19 @@ describe('GET /api/customer/assignments/[id]/document', () => {
     )
     const res = await documentAssignment(req, params('assignment_123'))
     expect(res.status).toBe(403)
+  })
+
+  it("returns 404 for a colleague's individual assignment", async () => {
+    mockGetServerSession.mockResolvedValue(CUSTOMER_SESSION)
+    mockGetWithTemplate.mockResolvedValue({
+      ...UPLOAD_ASSIGNMENT,
+      userId: 'colleague'
+    })
+    const req = new NextRequest(
+      'http://localhost/api/customer/assignments/assignment_123/document'
+    )
+    const res = await documentAssignment(req, params('assignment_123'))
+    expect(res.status).toBe(404)
   })
 
   it('returns 404 when assignment not found', async () => {
@@ -1246,5 +1269,90 @@ describe('GET /api/customer/completions/[id]/download', () => {
     const res = await downloadCompletion(req, params('record_123'))
     expect(res.status).toBe(200)
     expect((await res.json()).url).toBe('https://blob.example.com/sas-url')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Blob path and assignment ownership on complete
+// ---------------------------------------------------------------------------
+
+describe('complete: file and assignment ownership', () => {
+  const OWN = 'assignment-submissions/assignment_123/user_123-x/source.pdf'
+  const FOREIGN = 'assignment-submissions/assignment_123/user_999-x/source.pdf'
+
+  function send(body: Record<string, unknown>) {
+    return completeAssignment(
+      jsonRequest(
+        'http://localhost/api/customer/assignments/assignment_123/complete',
+        {
+          declarationName: 'Jane Smith',
+          signatureDataUrl: VALID_SIGNATURE,
+          currentPassword: 'pw',
+          ...body
+        }
+      ),
+      params('assignment_123')
+    )
+  }
+
+  beforeEach(() => {
+    mockGetServerSession.mockResolvedValue(CUSTOMER_SESSION)
+  })
+
+  it('returns 404 for a colleague individual assignment', async () => {
+    mockGetWithTemplate.mockResolvedValue({
+      ...BASE_ASSIGNMENT,
+      userId: 'user_999'
+    })
+    expect((await send({})).status).toBe(404)
+    expect(mockCreateCompletion).not.toHaveBeenCalled()
+  })
+
+  it('refuses a form file that another user or company uploaded', async () => {
+    mockGetWithTemplate.mockResolvedValue(ASSIGNMENT_WITH_NEW_FIELD_TYPES)
+    const res = await send({
+      formData: {
+        weight: 5,
+        severity: 'Low',
+        photo: {
+          blobPath: 'form-uploads/assignment_999/user_999/photo-1-a.png',
+          fileName: 'a.png'
+        }
+      }
+    })
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toBe('Invalid file for: Hazard photo')
+    expect(mockCreateCompletion).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { blobPath: FOREIGN, fileName: 'a.pdf' },
+    { blobPath: OWN, originalBlobPath: FOREIGN, fileName: 'a.pdf' },
+    { blobPath: OWN, originalBlobPath: '', fileName: 'a.pdf' }
+  ])('refuses a submission path that is not the signer own', async (sub) => {
+    mockGetWithTemplate.mockResolvedValue(FILL_AND_RETURN_ASSIGNMENT)
+    const res = await send({ submission: sub })
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toBe('Invalid document path')
+    expect(mockCreateCompletion).not.toHaveBeenCalled()
+  })
+
+  it('accepts the signer own submission with no original', async () => {
+    mockGetWithTemplate.mockResolvedValue(FILL_AND_RETURN_ASSIGNMENT)
+    const res = await send({
+      submission: { blobPath: OWN, originalBlobPath: null, fileName: 'a.pdf' }
+    })
+    expect(res.status).toBe(200)
+  })
+
+  it('ignores submission when the template is not fill-and-return', async () => {
+    mockGetWithTemplate.mockResolvedValue(BASE_ASSIGNMENT)
+    const res = await send({
+      submission: { blobPath: FOREIGN, fileName: 'a.pdf' }
+    })
+    expect(res.status).toBe(200)
+    expect(mockCreateCompletion).toHaveBeenCalledWith(
+      expect.not.objectContaining({ submittedBlobPath: expect.anything() })
+    )
   })
 })

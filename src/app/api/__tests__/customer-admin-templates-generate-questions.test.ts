@@ -30,7 +30,7 @@ const { mockGenerateComprehensionQuestions } = vi.hoisted(() => ({
   mockGenerateComprehensionQuestions: vi.fn()
 }))
 vi.mock('@/lib/comprehension-question-generation', () => ({
-  generateComprehensionQuestions: mockGenerateComprehensionQuestions
+  suggestCompanyQuestions: mockGenerateComprehensionQuestions
 }))
 
 // ---------------------------------------------------------------------------
@@ -161,6 +161,22 @@ describe('POST /api/customer/admin/templates/[id]/generate-questions', () => {
     expect(res.status).toBe(500)
   })
 
+  it('returns 429 when the month’s allowance is used up', async () => {
+    mockGetServerSession.mockResolvedValue(CUSTOMER_ADMIN_SESSION)
+    mockGetById.mockResolvedValue(OWNED_TEMPLATE)
+    mockGetTemplateSourceText.mockResolvedValue('source text')
+    mockGenerateComprehensionQuestions.mockResolvedValue(null)
+    const res = await generateQuestions(
+      req('template_123'),
+      params('template_123')
+    )
+    expect(res.status).toBe(429)
+    expect(mockGenerateComprehensionQuestions).toHaveBeenCalledWith(
+      'source text',
+      { companyId: 'company_123', userId: 'user_123' }
+    )
+  })
+
   it('returns 200 with the generated questions on success', async () => {
     mockGetServerSession.mockResolvedValue(CUSTOMER_ADMIN_SESSION)
     mockGetById.mockResolvedValue(OWNED_TEMPLATE)
@@ -184,7 +200,8 @@ describe('POST /api/customer/admin/templates/[id]/generate-questions', () => {
     expect((await res.json()).questions).toEqual(questions)
     expect(mockGetTemplateSourceText).toHaveBeenCalledWith(OWNED_TEMPLATE)
     expect(mockGenerateComprehensionQuestions).toHaveBeenCalledWith(
-      'source text'
+      'source text',
+      { companyId: 'company_123', userId: 'user_123' }
     )
   })
 })

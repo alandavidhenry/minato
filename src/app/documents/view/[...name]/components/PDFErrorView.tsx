@@ -8,9 +8,13 @@ import { Card } from '@/components/ui/card'
 
 interface PDFErrorViewProps {
   readonly error: string | null
+  readonly backHref?: string
 }
 
-export function PDFErrorView({ error }: PDFErrorViewProps) {
+export function PDFErrorView({
+  error,
+  backHref = '/documents'
+}: PDFErrorViewProps) {
   const router = useRouter()
 
   if (!error) return null
@@ -20,7 +24,7 @@ export function PDFErrorView({ error }: PDFErrorViewProps) {
       <Card className='p-6'>
         <div className='flex flex-col gap-4 items-center'>
           <p className='text-destructive'>{error}</p>
-          <Button onClick={() => router.push('/documents')}>
+          <Button onClick={() => router.push(backHref)}>
             <ArrowLeft className='h-4 w-4 mr-2' />
             Back to Documents
           </Button>

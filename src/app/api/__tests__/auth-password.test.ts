@@ -33,6 +33,11 @@ const { mockPrisma, mockBcrypt } = vi.hoisted(() => {
 vi.mock('@/lib/prisma', () => ({ default: mockPrisma }))
 vi.mock('bcryptjs', () => ({ default: mockBcrypt }))
 
+const { mockCheckLimits } = vi.hoisted(() => ({ mockCheckLimits: vi.fn() }))
+vi.mock('@/lib/rate-limit', () => ({
+  checkEmailRequestLimits: mockCheckLimits
+}))
+
 const { mockBeginSend } = vi.hoisted(() => ({
   mockBeginSend: vi.fn()
 }))
@@ -82,6 +87,7 @@ const TOKEN_RECORD = {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mockCheckLimits.mockResolvedValue(true)
   mockPrisma.user.findUnique.mockResolvedValue(null)
   mockPrisma.user.update.mockResolvedValue(BASE_USER)
   mockPrisma.passwordReset.findUnique.mockResolvedValue(null)
@@ -227,5 +233,37 @@ describe('POST /api/auth/reset-password', () => {
       where: { userId: BASE_USER.id, providerId: 'credential' },
       data: { password: '$newhashed' }
     })
+  })
+})
+
+describe('a deactivated account', () => {
+  beforeEach(() => {
+    mockPrisma.user.findUnique.mockResolvedValue({
+      ...BASE_USER,
+      deactivatedAt: new Date()
+    })
+  })
+
+  it('gets no reset email, with the same reply', async () => {
+    const res = await forgotPassword(
+      jsonRequest('http://localhost/api/auth/forgot-password', {
+        email: 'user@example.com'
+      })
+    )
+    expect(await res.json()).toEqual({ success: true })
+    expect(mockBeginSend).not.toHaveBeenCalled()
+  })
+
+  it('cannot set a password', async () => {
+    mockPrisma.passwordReset.findUnique.mockResolvedValue(TOKEN_RECORD)
+    const res = await resetPassword(
+      jsonRequest('http://localhost/api/auth/reset-password', {
+        token: VALID_TOKEN,
+        password: 'newPassword1'
+      })
+    )
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toMatch(/invalid or expired/i)
+    expect(mockPrisma.account.updateMany).not.toHaveBeenCalled()
   })
 })

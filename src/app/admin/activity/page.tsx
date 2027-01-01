@@ -45,7 +45,13 @@ const ACTIVITY_TYPE_LABELS: Record<ActivityType, string> = {
   [ActivityType.RENAME]: 'Rename',
   [ActivityType.DELETE]: 'Delete',
   [ActivityType.MOVE]: 'Move',
-  [ActivityType.IMPORT]: 'Import'
+  [ActivityType.IMPORT]: 'Import',
+  [ActivityType.SUPPORT_ACCESS]: 'Support access',
+  [ActivityType.USER_CREATED]: 'User added',
+  [ActivityType.USER_INVITED]: 'User invited',
+  [ActivityType.USER_UPDATED]: 'User updated',
+  [ActivityType.USER_DEACTIVATED]: 'User deactivated',
+  [ActivityType.USER_REACTIVATED]: 'User reactivated'
 }
 
 function getActivityIcon(type: ActivityType) {

@@ -217,3 +217,23 @@ describe('renewExpiringCompletions', () => {
     expect(result[0].recipients).toEqual([])
   })
 })
+
+describe('deactivated users and suspended companies', () => {
+  it('does not renew for a deactivated user', async () => {
+    mockPrisma.user.findUnique.mockResolvedValue({
+      id: 'user_1',
+      customerCompanyId: 'company_1',
+      jobRole: null,
+      deactivatedAt: new Date()
+    })
+    expect(await renewExpiringCompletions(NOW)).toEqual([])
+    expect(mockPrisma.assignment.create).not.toHaveBeenCalled()
+  })
+
+  it('leaves suspended companies out', async () => {
+    await renewExpiringCompletions(NOW)
+    expect(
+      mockPrisma.completionRecord.findMany.mock.calls[0][0].where.assignment
+    ).toEqual({ customerCompany: { status: { not: 'suspended' } } })
+  })
+})

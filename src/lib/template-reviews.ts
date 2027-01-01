@@ -8,6 +8,7 @@ import {
   REVIEW_DUE_SOON_DAYS,
   type ReviewStatus
 } from './review-dates'
+import { getReviewPath } from './review-path'
 import {
   getAllUsers,
   getUserById,
@@ -39,6 +40,8 @@ export interface ReviewReminderTarget {
   templateTitle: string
   reviewDueAt: string
   isCompanyTemplate: boolean
+  /** Page to open from the email */
+  reviewPath: string
   recipients: { email: string; name: string }[]
 }
 
@@ -152,7 +155,8 @@ export async function getTemplatesDueForReview(
       title: true,
       version: true,
       reviewDueAt: true,
-      reviewOwnerId: true
+      reviewOwnerId: true,
+      sourceType: true
     }
   })
   return templates.flatMap((t) => {
@@ -165,6 +169,7 @@ export async function getTemplatesDueForReview(
         version: t.version,
         reviewDueAt: t.reviewDueAt.toISOString(),
         reviewOwnerId: t.reviewOwnerId,
+        reviewPath: getReviewPath({ ...t, ownerCompanyId }),
         status
       }
     ]
@@ -185,6 +190,7 @@ export async function getTemplatesNeedingReviewReminders(
       reviewDueAt: true,
       reviewOwnerId: true,
       ownerCompanyId: true,
+      sourceType: true,
       lastReviewReminderAt: true
     }
   })
@@ -218,6 +224,7 @@ export async function getTemplatesNeedingReviewReminders(
       templateTitle: t.title,
       reviewDueAt: t.reviewDueAt.toISOString(),
       isCompanyTemplate: t.ownerCompanyId !== null,
+      reviewPath: getReviewPath(t),
       recipients
     })
   }

@@ -2,15 +2,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ActivityType, getActivityLogs, logActivity } from '../activity-logger'
 
-const { mockActivityLog } = vi.hoisted(() => ({
+const { mockActivityLog, mockUser } = vi.hoisted(() => ({
   mockActivityLog: {
     create: vi.fn(),
     findMany: vi.fn()
+  },
+  mockUser: {
+    findUnique: vi.fn()
   }
 }))
 
 vi.mock('@/lib/prisma', () => ({
-  default: { activityLog: mockActivityLog }
+  default: { activityLog: mockActivityLog, user: mockUser }
 }))
 
 const row = (overrides: Record<string, unknown> = {}) => ({
@@ -27,6 +30,7 @@ const row = (overrides: Record<string, unknown> = {}) => ({
 beforeEach(() => {
   vi.clearAllMocks()
   mockActivityLog.findMany.mockResolvedValue([])
+  mockUser.findUnique.mockResolvedValue(null)
 })
 
 describe('logActivity', () => {
@@ -55,7 +59,8 @@ describe('logActivity', () => {
         userName: 'Alice',
         fileName: 'report.pdf',
         activityType: ActivityType.UPLOAD,
-        ipAddress: ''
+        ipAddress: '',
+        companyId: null
       }
     })
     expect(result).toEqual({
@@ -87,6 +92,28 @@ describe('logActivity', () => {
     )
     expect(errorSpy).toHaveBeenCalledWith('Missing userId in activity log')
     errorSpy.mockRestore()
+  })
+
+  it('looks up the company from the user when companyId is not given', async () => {
+    mockUser.findUnique.mockResolvedValue({ customerCompanyId: 'co-1' })
+    mockActivityLog.create.mockResolvedValue(row())
+
+    await logActivity(baseActivity)
+
+    expect(mockUser.findUnique).toHaveBeenCalledWith({
+      where: { id: 'user-1' },
+      select: { customerCompanyId: true }
+    })
+    expect(mockActivityLog.create.mock.calls[0][0].data.companyId).toBe('co-1')
+  })
+
+  it('stores the supplied companyId without a user lookup', async () => {
+    mockActivityLog.create.mockResolvedValue(row())
+
+    await logActivity({ ...baseActivity, companyId: 'co-2' })
+
+    expect(mockUser.findUnique).not.toHaveBeenCalled()
+    expect(mockActivityLog.create.mock.calls[0][0].data.companyId).toBe('co-2')
   })
 
   it('returns null when the write fails', async () => {
@@ -140,17 +167,10 @@ describe('getActivityLogs', () => {
     })
   })
 
-  it('filters by multiple userIds', async () => {
-    await getActivityLogs({ userIds: ['user-1', 'user-2'] })
+  it('filters by companyId', async () => {
+    await getActivityLogs({ companyId: 'co-1' })
     expect(mockActivityLog.findMany.mock.calls[0][0].where).toEqual({
-      userId: { in: ['user-1', 'user-2'] }
-    })
-  })
-
-  it('prefers userId over userIds when both are given', async () => {
-    await getActivityLogs({ userId: 'user-1', userIds: ['user-2'] })
-    expect(mockActivityLog.findMany.mock.calls[0][0].where).toEqual({
-      userId: 'user-1'
+      companyId: 'co-1'
     })
   })
 

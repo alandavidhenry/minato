@@ -5,6 +5,16 @@ export interface AssignmentRecipient {
   name: string
 }
 
+// Names and titles are typed by customers: never place them in HTML as they are
+export function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
 function makeClient(): EmailClient {
   return new EmailClient(process.env.AZURE_COMMUNICATION_CONNECTION_STRING!)
 }
@@ -44,7 +54,7 @@ export async function sendAssignmentNotification(
   baseUrl: string
 ): Promise<void> {
   const dueDateLine = dueDate
-    ? `<p>Due date: ${new Date(dueDate).toLocaleDateString('en-GB')}</p>`
+    ? `<p>Due date: ${escapeHtml(new Date(dueDate).toLocaleDateString('en-GB'))}</p>`
     : ''
 
   const link = `${baseUrl}/customer/documents`
@@ -53,10 +63,10 @@ export async function sendAssignmentNotification(
     recipients,
     `New document assigned: ${templateTitle}`,
     (name) => `
-            <p>Hi ${name},</p>
-            <p>A new document has been assigned to you: <strong>${templateTitle}</strong></p>
+            <p>Hi ${escapeHtml(name)},</p>
+            <p>A new document has been assigned to you: <strong>${escapeHtml(templateTitle)}</strong></p>
             ${dueDateLine}
-            <p><a href="${link}">Click here to view your assigned documents</a></p>
+            <p><a href="${escapeHtml(link)}">Click here to view your assigned documents</a></p>
           `
   )
 }
@@ -74,8 +84,8 @@ export async function sendReminderNotification(
     : `Reminder: ${templateTitle} is due ${formattedDate}`
 
   const urgencyLine = isOverdue
-    ? `<p><strong>This document is overdue.</strong> It was due on ${formattedDate}.</p>`
-    : `<p>This document is due on ${formattedDate}.</p>`
+    ? `<p><strong>This document is overdue.</strong> It was due on ${escapeHtml(formattedDate)}.</p>`
+    : `<p>This document is due on ${escapeHtml(formattedDate)}.</p>`
 
   const link = `${baseUrl}/customer/documents`
 
@@ -83,10 +93,10 @@ export async function sendReminderNotification(
     recipients,
     subject,
     (name) => `
-            <p>Hi ${name},</p>
-            <p>This is a reminder that you have not yet completed: <strong>${templateTitle}</strong></p>
+            <p>Hi ${escapeHtml(name)},</p>
+            <p>This is a reminder that you have not yet completed: <strong>${escapeHtml(templateTitle)}</strong></p>
             ${urgencyLine}
-            <p><a href="${link}">Click here to view your assigned documents</a></p>
+            <p><a href="${escapeHtml(link)}">Click here to view your assigned documents</a></p>
           `
   )
 }
@@ -96,7 +106,7 @@ export async function sendTemplateReviewReminder(
   templateTitle: string,
   reviewDueAt: string,
   baseUrl: string,
-  isCompanyTemplate = false
+  reviewPath = '/admin/templates'
 ): Promise<void> {
   const formattedDate = new Date(reviewDueAt).toLocaleDateString('en-GB')
   const isDue = new Date(reviewDueAt).getTime() <= Date.now()
@@ -104,16 +114,65 @@ export async function sendTemplateReviewReminder(
     ? `Review due today: ${templateTitle}`
     : `Review due ${formattedDate}: ${templateTitle}`
 
-  const link = `${baseUrl}${isCompanyTemplate ? '/customer/admin/templates' : '/admin/templates'}`
+  const link = `${baseUrl}${reviewPath}`
 
   await sendEmails(
     recipients,
     subject,
     (name) => `
-            <p>Hi ${name},</p>
-            <p>The template <strong>${templateTitle}</strong> is due for review on ${formattedDate}.</p>
+            <p>Hi ${escapeHtml(name)},</p>
+            <p>The template <strong>${escapeHtml(templateTitle)}</strong> is due for review on ${escapeHtml(formattedDate)}.</p>
             <p>Publish a new version if it needs changes, or mark it "Reviewed - no changes" to restart the review date.</p>
-            <p><a href="${link}">Open templates</a></p>
+            <p><a href="${escapeHtml(link)}">Open it in Minato</a></p>
+          `
+  )
+}
+
+export async function sendSignUpLink(
+  recipient: AssignmentRecipient,
+  link: string
+): Promise<void> {
+  await sendEmails(
+    [recipient],
+    'Finish setting up your Minato account',
+    (name) => `
+            <p>Hi ${escapeHtml(name)},</p>
+            <p><a href="${escapeHtml(link)}">Set your password</a> to finish setting up your account.</p>
+            <p>This link expires in 7 days. If you did not sign up, you can ignore this email and nothing will happen.</p>
+          `
+  )
+}
+
+// Sent instead of an on-screen message, which would tell anyone who asks
+// whether an address has an account
+export async function sendAlreadyRegistered(
+  recipient: AssignmentRecipient,
+  baseUrl: string
+): Promise<void> {
+  await sendEmails(
+    [recipient],
+    'You already have a Minato account',
+    (name) => `
+            <p>Hi ${escapeHtml(name)},</p>
+            <p>Someone tried to sign up to Minato with this email address, which already has an account.</p>
+            <p>If this was you, <a href="${escapeHtml(baseUrl)}/auth/signin">sign in</a> or <a href="${escapeHtml(baseUrl)}/auth/forgot-password">reset your password</a>. If not, you can ignore this email.</p>
+          `
+  )
+}
+
+export async function sendUserInvitation(
+  recipient: AssignmentRecipient,
+  companyName: string,
+  link: string
+): Promise<void> {
+  await sendEmails(
+    [recipient],
+    'Set your password for Minato',
+    (name) => `
+            <p>Hi ${escapeHtml(name)},</p>
+            <p>You have been added to <strong>${escapeHtml(companyName)}</strong> on Minato.</p>
+            <p><a href="${escapeHtml(link)}">Set your password</a></p>
+            <p>This link expires in 7 days. If it has expired, ask your company admin to send it again.</p>
           `
   )
 }

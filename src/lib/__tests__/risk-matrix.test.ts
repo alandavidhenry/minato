@@ -31,6 +31,7 @@ const COMPANY_DRAFT: RiskAssessmentContent = {
   processOrActivity: 'Paper waste baler',
   notices: [],
   hazards: [RATED_HAZARD],
+  companyName: 'Tasty Foods Ltd',
   location: 'Unit 4 loading bay',
   reviewPeriodMonths: 12
 }
@@ -142,6 +143,18 @@ describe('isRiskAssessmentContent', () => {
     expect(isRiskAssessmentContent(library)).toBe(true)
   })
 
+  it('accepts the company, division, reviewer and custom review date', () => {
+    expect(
+      isRiskAssessmentContent({
+        ...COMPANY_DRAFT,
+        division: 'Labs',
+        reviewedByName: 'Pat Doe',
+        reviewPeriodMonths: null,
+        customReviewDate: '2028-03-01'
+      })
+    ).toBe(true)
+  })
+
   it('accepts a completed company RA', () => {
     expect(
       isRiskAssessmentContent({
@@ -178,6 +191,11 @@ describe('isRiskAssessmentContent', () => {
       }
     ],
     ['a non-string location', { ...COMPANY_DRAFT, location: 4 }],
+    ['a non-string company name', { ...COMPANY_DRAFT, companyName: 4 }],
+    [
+      'a custom review date that is not YYYY-MM-DD',
+      { ...COMPANY_DRAFT, customReviewDate: '27/12/27' }
+    ],
     [
       'a non-numeric review period',
       { ...COMPANY_DRAFT, reviewPeriodMonths: '12' }
@@ -192,6 +210,14 @@ describe('isRiskAssessmentContent', () => {
 })
 
 describe('getCompletionIssues', () => {
+  it('refuses a review date that is not in the future', () => {
+    const now = new Date('2027-03-10T09:00:00Z')
+    const on = (customReviewDate: string) =>
+      getCompletionIssues({ ...COMPANY_DRAFT, customReviewDate }, now)
+    expect(on('2027-03-10')).toEqual([{ code: 'review-date-past' }])
+    expect(on('2027-03-11')).toEqual([])
+  })
+
   it('returns no issues for a fully rated draft with location and review period', () => {
     expect(getCompletionIssues(COMPANY_DRAFT)).toEqual([])
   })
@@ -221,6 +247,25 @@ describe('getCompletionIssues', () => {
       { code: 'unrated-hazard', hazardId: 'h1', rating: 'initial' },
       { code: 'unrated-hazard', hazardId: 'h1', rating: 'residual' }
     ])
+  })
+
+  it('reports a missing or blank company name', () => {
+    expect(
+      getCompletionIssues({ ...COMPANY_DRAFT, companyName: null })
+    ).toContainEqual({ code: 'missing-company-name' })
+    expect(
+      getCompletionIssues({ ...COMPANY_DRAFT, companyName: ' ' })
+    ).toContainEqual({ code: 'missing-company-name' })
+  })
+
+  it('accepts a custom review date in place of a period', () => {
+    expect(
+      getCompletionIssues({
+        ...COMPANY_DRAFT,
+        reviewPeriodMonths: null,
+        customReviewDate: '2028-03-01'
+      })
+    ).toEqual([])
   })
 
   it('reports a missing or blank location', () => {

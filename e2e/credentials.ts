@@ -1,9 +1,10 @@
 // Seeded test accounts used by the Playwright suite.
 //
-// The Tenant Admin account is created by `node scripts/seed-admin.js` from
-// DEFAULT_ADMIN_EMAIL — there's no fixed default, so it must be supplied via
-// env vars. The template reviewer (E2E_REVIEWER_EMAIL / E2E_REVIEWER_PASSWORD)
-// is a second Tenant Admin created by the same script; it approves changes
+// The Owner admin account (role 'Platform Admin') is created by
+// `node scripts/seed-admin.js` from DEFAULT_ADMIN_EMAIL — there's no fixed
+// default, so it must be supplied via env vars. The template reviewer
+// (E2E_REVIEWER_EMAIL / E2E_REVIEWER_PASSWORD) is a second Owner admin created
+// by the same script; it approves changes
 // the admin requests, since nobody can approve their own.
 // The Customer Admin/User accounts come from `npm run db:seed`
 // (prisma/seed.ts), which fabricates deterministic emails per company and

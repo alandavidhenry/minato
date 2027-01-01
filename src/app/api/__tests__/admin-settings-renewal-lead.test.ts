@@ -23,7 +23,7 @@ vi.mock('@/lib/user-database', () => ({
   updateRenewalLeadDays: mockUpdateRenewalLeadDays
 }))
 
-const ADMIN_SESSION = { user: { id: 'admin_1', roles: ['Tenant Admin'] } }
+const ADMIN_SESSION = { user: { id: 'admin_1', roles: ['Platform Admin'] } }
 const NON_ADMIN_SESSION = { user: { id: 'user_1', roles: ['Customer User'] } }
 
 function patchRequest(body: unknown) {
@@ -43,11 +43,11 @@ beforeEach(() => {
 })
 
 describe('GET /api/admin/settings/renewal-lead', () => {
-  it('returns 401 when not logged in or not an admin', async () => {
+  it('returns 403 when not logged in or not an admin', async () => {
     mockGetServerSession.mockResolvedValue(null)
-    expect((await GET()).status).toBe(401)
+    expect((await GET()).status).toBe(403)
     mockGetServerSession.mockResolvedValue(NON_ADMIN_SESSION)
-    expect((await GET()).status).toBe(401)
+    expect((await GET()).status).toBe(403)
   })
 
   it('returns 404 when no tenant is found', async () => {
@@ -70,10 +70,10 @@ describe('GET /api/admin/settings/renewal-lead', () => {
 })
 
 describe('PATCH /api/admin/settings/renewal-lead', () => {
-  it('returns 401 for non-admin', async () => {
+  it('returns 403 for non-admin', async () => {
     mockGetServerSession.mockResolvedValue(NON_ADMIN_SESSION)
     expect((await PATCH(patchRequest({ renewalLeadDays: 14 }))).status).toBe(
-      401
+      403
     )
   })
 

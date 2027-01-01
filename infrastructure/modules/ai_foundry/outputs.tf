@@ -13,6 +13,11 @@ output "deployment_name" {
   value       = azurerm_cognitive_deployment.comprehension_questions.name
 }
 
+output "risk_assessment_deployment_name" {
+  description = "Deployment used to draft risk assessments; the question deployment when no separate one is set"
+  value       = var.risk_assessment_model == null ? azurerm_cognitive_deployment.comprehension_questions.name : azurerm_cognitive_deployment.risk_assessments[0].name
+}
+
 output "ai_foundry_primary_key" {
   description = "The primary access key for the AI Foundry account"
   value       = azurerm_cognitive_account.ai_foundry.primary_access_key

@@ -7,11 +7,11 @@
 // until then, so nothing is persisted to the database here.
 import { NextRequest, NextResponse } from 'next/server'
 
+import { requireSigner } from '@/lib/access'
 import { getAssignmentWithTemplate } from '@/lib/assignments'
 import { uploadSourceDocument } from '@/lib/document-upload'
-import { getServerSession } from '@/lib/session'
+import { submissionUploadPrefix } from '@/lib/file-access'
 import { generateVersionId } from '@/lib/version-manager'
-import { CUSTOMER_ROLES } from '@/types/rbac'
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024 // 10MB
 
@@ -19,28 +19,22 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getServerSession()
-  const roles = session?.user?.roles ?? []
+  const access = await requireSigner()
+  if (access.response) return access.response
 
-  if (!roles.some((r) => CUSTOMER_ROLES.includes(r))) {
-    return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
-  }
-
-  const customerCompanyId = session?.user?.customerCompanyId
-  const userId = session?.user?.id
-
-  if (!customerCompanyId || !userId) {
-    return NextResponse.json(
-      { error: 'No company associated with this account.' },
-      { status: 403 }
-    )
-  }
+  const customerCompanyId = access.companyId
+  const userId = access.user.id
 
   try {
     const { id: assignmentId } = await params
     const assignment = await getAssignmentWithTemplate(assignmentId)
 
-    if (!assignment || assignment.customerCompanyId !== customerCompanyId) {
+    // An individual assignment must also belong to the signed-in user
+    if (
+      !assignment ||
+      assignment.customerCompanyId !== customerCompanyId ||
+      (assignment.userId && assignment.userId !== userId)
+    ) {
       return NextResponse.json(
         { error: 'Assignment not found.' },
         { status: 404 }
@@ -80,7 +74,7 @@ export async function POST(
       buffer,
       fileName: file.name,
       mimeType: file.type || 'application/octet-stream',
-      pathPrefix: `assignment-submissions/${assignmentId}/${userId}-${generateVersionId()}`
+      pathPrefix: `${submissionUploadPrefix(assignmentId, userId)}${generateVersionId()}`
     })
 
     return NextResponse.json(result)

@@ -1,6 +1,10 @@
 import { headers } from 'next/headers'
 
 import { auth } from '@/lib/auth'
+import {
+  normaliseCompanyPermissions,
+  type CompanyPermission
+} from '@/types/company-permissions'
 import { UserRole } from '@/types/rbac'
 
 export interface AppSession {
@@ -11,6 +15,8 @@ export interface AppSession {
     roles: UserRole[]
     customerCompanyId: string | null
     jobRole: string | null
+    /** Ticks set by the Customer Admin; see getEffectivePermissions */
+    companyPermissions: CompanyPermission[]
   }
 }
 
@@ -29,7 +35,8 @@ export async function getServerSession(): Promise<AppSession | null> {
       email: user.email,
       roles: [user.role as UserRole],
       customerCompanyId: user.customerCompanyId ?? null,
-      jobRole: user.jobRole ?? null
+      jobRole: user.jobRole ?? null,
+      companyPermissions: normaliseCompanyPermissions(user.companyPermissions)
     }
   }
 }

@@ -3,27 +3,16 @@
 // i.e. assignments where userId IS NOT NULL and customerCompanyId matches.
 import { NextRequest, NextResponse } from 'next/server'
 
+import { requireOwner } from '@/lib/access'
 import { getAssignmentsForUserOnly } from '@/lib/assignments'
-import { getServerSession } from '@/lib/session'
 import { getUsersByCompany } from '@/lib/user-database'
-import { ADMIN_ROLES } from '@/types/rbac'
-
-async function checkAdminPermission() {
-  const session = await getServerSession()
-  const roles = session?.user?.roles ?? []
-  return roles.some((r) => ADMIN_ROLES.includes(r))
-}
 
 export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  if (!(await checkAdminPermission())) {
-    return NextResponse.json(
-      { error: 'Unauthorized. Admin access required.' },
-      { status: 403 }
-    )
-  }
+  const access = await requireOwner()
+  if (access.response) return access.response
 
   try {
     const { id: customerCompanyId } = await params

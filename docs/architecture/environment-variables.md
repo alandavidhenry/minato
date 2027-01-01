@@ -8,14 +8,15 @@ The canonical reference for every variable the app and its tooling read. The REA
 
 ## App and auth
 
-| Variable              | Purpose                                                                    | Local                               | Deployed                        |
-| --------------------- | -------------------------------------------------------------------------- | ----------------------------------- | ------------------------------- |
-| `BETTER_AUTH_SECRET`  | Signs Better Auth sessions. Changing it signs everyone out.                | Required. `openssl rand -base64 32` | Key Vault (`nextauth_secret`)   |
-| `BETTER_AUTH_URL`     | Public base URL. Used in email links and by the reminders cron call.       | Required (`http://localhost:3000`)  | Terraform (App Service URL)     |
-| `DEFAULT_ADMIN_EMAIL` | Email that `scripts/seed-admin.js` makes a tenant admin.                   | Required for seeding                | Terraform `default_admin_email` |
-| `PORT`                | Port the server listens on.                                                | Optional                            | `8080` (`Dockerfile`)           |
-| `NODE_ENV`            | Standard Node flag.                                                        | Set by Next.js                      | `production` (`Dockerfile`)     |
-| `AUTH_RATE_LIMIT`     | `off` disables Better Auth rate limiting. Only the Playwright job sets it. | Never set                           | Never set                       |
+| Variable              | Purpose                                                                                                                  | Local                               | Deployed                                     |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------- | -------------------------------------------- |
+| `BETTER_AUTH_SECRET`  | Signs Better Auth sessions. Changing it signs everyone out.                                                              | Required. `openssl rand -base64 32` | Key Vault (`nextauth_secret`)                |
+| `BETTER_AUTH_URL`     | Public base URL. Used in email links and by the reminders cron call.                                                     | Required (`http://localhost:3000`)  | Terraform (App Service URL)                  |
+| `DEFAULT_ADMIN_EMAIL` | Email that `scripts/seed-admin.js` makes an owner admin.                                                                 | Required for seeding                | Terraform `default_admin_email`              |
+| `PORT`                | Port the server listens on.                                                                                              | Optional                            | `8080` (`Dockerfile`)                        |
+| `NODE_ENV`            | Standard Node flag.                                                                                                      | Set by Next.js                      | `production` (`Dockerfile`)                  |
+| `SIGNUP_ENABLED`      | `true` lets anyone create a trial company at `/auth/signup`. Keep it off until the terms and privacy pages are reviewed. | Optional                            | Terraform `signup_enabled` (default `false`) |
+| `AUTH_RATE_LIMIT`     | `off` disables Better Auth rate limiting. Only the Playwright job sets it.                                               | Never set                           | Never set                                    |
 
 ## Database
 
@@ -47,14 +48,19 @@ The canonical reference for every variable the app and its tooling read. The REA
 | `GOTENBERG_BASIC_AUTH_USERNAME` | Basic auth for Gotenberg.    | Not set                            | Key Vault                           |
 | `GOTENBERG_BASIC_AUTH_PASSWORD` | Basic auth for Gotenberg.    | Not set                            | Key Vault                           |
 
-## AI (comprehension question suggestions)
+## AI (risk assessment drafts and question suggestions)
 
-| Variable                     | Purpose                                        | Local    | Deployed                       |
-| ---------------------------- | ---------------------------------------------- | -------- | ------------------------------ |
-| `AI_FOUNDRY_ENDPOINT`        | Azure AI Foundry endpoint.                     | Optional | Key Vault                      |
-| `AI_FOUNDRY_KEY`             | Azure AI Foundry key.                          | Optional | Key Vault                      |
-| `AI_FOUNDRY_DEPLOYMENT_NAME` | Model deployment used for question generation. | Optional | Terraform                      |
-| `AI_FOUNDRY_API_VERSION`     | API version override.                          | Optional | Not set (default `2024-10-21`) |
+| Variable                        | Purpose                                                                                      | Local    | Deployed                                       |
+| ------------------------------- | -------------------------------------------------------------------------------------------- | -------- | ---------------------------------------------- |
+| `AI_FOUNDRY_ENDPOINT`           | Azure AI Foundry endpoint.                                                                   | Optional | Key Vault                                      |
+| `AI_FOUNDRY_KEY`                | Azure AI Foundry key.                                                                        | Optional | Key Vault                                      |
+| `AI_FOUNDRY_DEPLOYMENT_NAME`    | Model deployment used for question generation.                                               | Optional | Terraform                                      |
+| `AI_FOUNDRY_RA_DEPLOYMENT_NAME` | Model deployment used to draft risk assessments. Falls back to `AI_FOUNDRY_DEPLOYMENT_NAME`. | Optional | Terraform (`ai_foundry.risk_assessment_model`) |
+| `AI_FOUNDRY_API_VERSION`        | API version override.                                                                        | Optional | Not set (default `2024-10-21`)                 |
+
+Without an endpoint, key and deployment, "Draft with AI" shows as not set up and the rest of the app works.
+
+One draft can use about 20,000 tokens. The question deployment has a capacity of 1 (about 1,000 tokens a minute), so Azure refuses drafts on it. Set `risk_assessment_model`, or raise `model_capacity`, before using drafts.
 
 ## Cron
 
@@ -69,8 +75,8 @@ Not read by the running app.
 | Variable                                                                       | Purpose                                                                                         |
 | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
 | `SEED_PASSWORD`                                                                | Password for seeded company users (`npm run db:seed`). Falls back to `Password123!` (dev only). |
-| `E2E_ADMIN_EMAIL`, `E2E_ADMIN_PASSWORD`                                        | Tenant admin used by the Playwright suite.                                                      |
-| `E2E_REVIEWER_EMAIL`, `E2E_REVIEWER_PASSWORD`                                  | Second tenant admin who approves template changes in the E2E suite.                             |
+| `E2E_ADMIN_EMAIL`, `E2E_ADMIN_PASSWORD`                                        | Owner admin used by the Playwright suite.                                                       |
+| `E2E_REVIEWER_EMAIL`, `E2E_REVIEWER_PASSWORD`                                  | Second owner admin who approves template changes in the E2E suite.                              |
 | `E2E_CUSTOMER_ADMIN_EMAIL`, `E2E_CUSTOMER_USER_EMAIL`, `E2E_CUSTOMER_PASSWORD` | Customer Admin and User accounts. Default to the seed values.                                   |
 | `PLAYWRIGHT_BASE_URL`                                                          | Overrides the URL Playwright tests. Default `http://localhost:$PORT`.                           |
 

@@ -77,7 +77,7 @@ vi.mock('@/lib/email', () => ({
 // Helpers
 // ---------------------------------------------------------------------------
 
-const ADMIN_SESSION = { user: { roles: ['Tenant Admin'] } }
+const ADMIN_SESSION = { user: { roles: ['Platform Admin'] } }
 
 const BASE_TEMPLATE = {
   id: 'template_123',
@@ -719,5 +719,31 @@ describe('DELETE /api/admin/companies/[id]/assignments/[assignmentId]', () => {
     )
     expect(res.status).toBe(200)
     expect((await res.json()).success).toBe(true)
+  })
+})
+
+describe('POST /api/admin/companies/[id]/assignments, risk assessments', () => {
+  it.each([
+    ['a library one', null, /library risk assessments/i],
+    ['a draft', 'company_123', /complete this risk assessment/i]
+  ])('refuses %s', async (_name, ownerCompanyId, message) => {
+    mockGetServerSession.mockResolvedValue(ADMIN_SESSION)
+    mockGetDocumentTemplateById.mockResolvedValue({
+      ...BASE_TEMPLATE,
+      sourceType: 'risk-assessment',
+      ownerCompanyId,
+      riskAssessment: { assessment: null }
+    })
+    const res = await createAssignment(
+      jsonRequest(
+        'http://localhost/api/admin/companies/company_123/assignments',
+        'POST',
+        { templateId: 'template_123' }
+      ),
+      companyParams('company_123')
+    )
+    expect(res.status).toBe(409)
+    expect((await res.json()).error).toMatch(message)
+    expect(mockCreate).not.toHaveBeenCalled()
   })
 })

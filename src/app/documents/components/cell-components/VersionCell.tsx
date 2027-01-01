@@ -4,6 +4,8 @@ import { Clock } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 
+import { useLibrary } from '@/app/documents/library-context'
+import { viewUrl } from '@/app/documents/library-path'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/use-toast'
 import { VersionUploadModal } from '@/components/version-upload-modal'
@@ -15,14 +17,17 @@ interface VersionCellProps {
   readonly hasVersions: boolean
   readonly versionNumber?: number
   readonly totalVersions?: number
+  readonly readOnly?: boolean
 }
 
 export function VersionCell({
   name,
   hasVersions,
   versionNumber,
-  totalVersions
+  totalVersions,
+  readOnly = false
 }: VersionCellProps) {
+  const { basePath, rootPath } = useLibrary()
   const { data: session } = useSession()
   const router = useRouter()
   const [showVersionUploadModal, setShowVersionUploadModal] = useState(false)
@@ -36,7 +41,7 @@ export function VersionCell({
 
     // If it's a PDF, navigate to the PDF viewer which has version controls
     if (name.toLowerCase().endsWith('.pdf')) {
-      router.push(`/documents/view/${encodeURIComponent(name)}`)
+      router.push(viewUrl(name, basePath, rootPath))
     } else {
       // For non-PDFs, we need a different approach - could be a modal with version list
       // For now, just show a message
@@ -69,15 +74,17 @@ export function VersionCell({
               : 'Versions'}
           </Button>
         ) : (
-          <Button
-            variant='ghost'
-            size='sm'
-            className='text-xs'
-            onClick={handleNewVersion}
-            disabled={!session}
-          >
-            New Version
-          </Button>
+          !readOnly && (
+            <Button
+              variant='ghost'
+              size='sm'
+              className='text-xs'
+              onClick={handleNewVersion}
+              disabled={!session}
+            >
+              New Version
+            </Button>
+          )
         )}
       </div>
 
@@ -87,6 +94,7 @@ export function VersionCell({
           originalFileName={originalName}
           onClose={() => setShowVersionUploadModal(false)}
           onVersionUploaded={() => window.location.reload()}
+          rootPath={rootPath}
         />
       )}
     </>

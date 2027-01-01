@@ -1,15 +1,13 @@
 // src/app/api/folders/create/route.ts
 import { NextRequest, NextResponse } from 'next/server'
 
+import { allowsNew } from '@/app/api/documents/allow'
+import { requireFileScope } from '@/lib/file-scope'
 import { getFileManager } from '@/lib/file-system'
-import { getServerSession } from '@/lib/session'
 
 export async function POST(request: NextRequest) {
-  // Check authentication
-  const session = await getServerSession()
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
+  const access = await requireFileScope()
+  if (access.response) return access.response
 
   try {
     // Parse request body
@@ -23,17 +21,21 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Get the file manager instance
-    const fileManager = getFileManager()
-
     // Construct full folder path
     const folderPath = path ? `${path}/${name.trim()}` : name.trim()
+
+    if (!allowsNew(access.scope, folderPath)) {
+      return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
+    }
+
+    // Get the file manager instance
+    const fileManager = getFileManager()
 
     // Create the folder
     const result = await fileManager.createFolder(
       folderPath,
-      session.user?.id ?? 'unknown',
-      session.user?.name ?? 'Unknown User'
+      access.user.id ?? 'unknown',
+      access.user.name ?? 'Unknown User'
     )
 
     if (result.success) {

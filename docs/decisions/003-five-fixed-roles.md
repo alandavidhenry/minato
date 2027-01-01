@@ -1,5 +1,7 @@
 # ADR-003 — Five fixed roles; tenant scoping deferred
 
+**Status:** superseded by [ADR-016](./016-company-is-the-tenant.md).
+
 **Decision:** `Platform Admin`, `Tenant Admin`, `Tenant Staff`, `Customer Admin`, `Customer User`. Stored as strings on `User.role`, attached to the JWT at sign-in (`src/types/rbac.ts`).
 
 **Deferred:**

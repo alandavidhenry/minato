@@ -95,7 +95,7 @@ vi.mock('@/lib/template-approvals', () => ({
   notifyNewVersionAssignments: vi.fn()
 }))
 
-const ADMIN_SESSION = { user: { id: 'admin_1', roles: ['Tenant Admin'] } }
+const ADMIN_SESSION = { user: { id: 'admin_1', roles: ['Platform Admin'] } }
 const NON_ADMIN_SESSION = { user: { roles: ['Customer User'] } }
 
 const BASE_TEMPLATE = {

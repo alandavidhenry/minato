@@ -2,22 +2,25 @@
 
 **Scope guardrail:** _"get the right H&S documents to the right people, prove they read and understood them, and keep that proof."_ Score every item against it. Items that only loosely fit are **Adjacent**, and are built only when a customer asks, since that is where H&S suites become unfocused and expensive.
 
-Built items are recorded as P-numbers in [future considerations](../future-considerations.md), not here.
+Built items are not listed here. Open known gaps are in [future considerations](../future-considerations.md).
 
 ## Current state
 
-| Capability                                                                    | State             |
-| ----------------------------------------------------------------------------- | ----------------- |
-| Template library (form builder, Word/PDF upload, categories, versions, diffs) | ✅                |
-| Comprehension questions (manual and AI-generated)                             | ✅                |
-| Assignment (company-wide, individual, job role, auto-enrol)                   | ✅                |
-| Distribution (email, line-manager routing, kiosk)                             | ✅                |
-| Sign-off (declaration, drawn signature, immutable PDF)                        | ✅                |
-| Tracking (dashboards, overdue, KPIs, CSV/XLSX, reminders)                     | ✅                |
-| Client self-serve (Customer Admin)                                            | ✅                |
-| Retention guard                                                               | ✅ app-level only |
+| Capability                                                                    | State                             |
+| ----------------------------------------------------------------------------- | --------------------------------- |
+| Template library (form builder, Word/PDF upload, categories, versions, diffs) | ✅                                |
+| Comprehension questions (manual and AI-generated)                             | ✅                                |
+| Assignment (company-wide, individual, job role, auto-enrol)                   | ✅                                |
+| Distribution (email, line-manager routing, kiosk)                             | ✅                                |
+| Sign-off (declaration, drawn signature, immutable PDF)                        | ✅                                |
+| Tracking (dashboards, overdue, KPIs, CSV/XLSX; reminder schedule off)         | ✅                                |
+| Client self-serve (Customer Admin, company permissions)                       | ✅                                |
+| Risk assessments (library, company copies, completion, PDF, AI drafts)        | ✅ (AI quality untested)          |
+| Each company is a tenant, with plan limits                                    | ✅                                |
+| Self-serve sign-up                                                            | Built, off until `SIGNUP_ENABLED` |
+| Retention guard                                                               | ✅ app-level only                 |
 
-Not yet sellable as SaaS: tenant enforcement, billing, entitlements, self-serve signup, white-labelling. See [SaaS and pricing](./saas-and-pricing.md).
+Not yet sellable as SaaS: Stripe billing, white-labelling and the legal review of `/terms`. See [SaaS and pricing](./saas-and-pricing.md).
 
 ## Gaps, ranked by likelihood in the first month
 
@@ -34,9 +37,9 @@ Getting evidence for an HSE visit or insurer means downloading PDFs one by one.
 ### 2.5 Worker lifecycle
 
 - No bulk user import. Onboarding 60 people means 60 manual creates.
-- No deactivation. Leavers can only be deleted (which conflicts with retention) or stay outstanding forever.
+- Deactivation is built (`deactivatedAt`): a deactivated person cannot sign in or be assigned documents, and signed records stay. There is no separate "left" status.
 
-**Proposal:** CSV/XLSX import with a preview (name, email, job role, line manager). `User.status: active | left` with `leftAt`. Leavers drop out of outstanding counts and kiosk lists, but signed records stay. Also the base for GDPR anonymisation. Transfers between companies need a hook like the job-role one.
+**Proposal:** CSV/XLSX import with a preview (name, email, job role, line manager). A `left` status with `leftAt`, so leavers drop out of outstanding counts and kiosk lists while signed records stay. Also the base for GDPR anonymisation. Transfers between companies need a hook like the job-role one.
 
 ### 2.6 Onboarding packs
 

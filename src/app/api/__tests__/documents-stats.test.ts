@@ -10,6 +10,9 @@ const { mockGetServerSession } = vi.hoisted(() => ({
   mockGetServerSession: vi.fn()
 }))
 vi.mock('@/lib/session', () => ({ getServerSession: mockGetServerSession }))
+vi.mock('@/lib/customer-companies', () => ({
+  getCustomerCompanyById: vi.fn()
+}))
 
 const { mockListBlobsFlat, mockContainerClient } = vi.hoisted(() => {
   const mockListBlobsFlat = vi.fn()
@@ -39,7 +42,7 @@ const AUTH_SESSION = {
     id: 'user-1',
     name: 'Alice',
     email: 'alice@example.com',
-    roles: ['Admin']
+    roles: ['Platform Admin']
   }
 }
 
@@ -61,6 +64,20 @@ describe('GET /api/documents/stats', () => {
     const res = await GET()
     expect(res.status).toBe(401)
   })
+
+  it.each(['Customer Admin', 'Customer User'])(
+    'returns 403 for %s without listing storage',
+    async (role) => {
+      mockGetServerSession.mockResolvedValue({
+        user: { ...AUTH_SESSION.user, roles: [role] }
+      })
+
+      const res = await GET()
+
+      expect(res.status).toBe(403)
+      expect(mockListBlobsFlat).not.toHaveBeenCalled()
+    }
+  )
 
   it('counts unique documents, excluding .folder markers and deduplicating versions', async () => {
     mockGetServerSession.mockResolvedValue(AUTH_SESSION)

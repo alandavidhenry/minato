@@ -63,7 +63,10 @@ export async function getComplianceKPIs(): Promise<ComplianceKPIs> {
       select: {
         name: true,
         assignments: {
-          select: { _count: { select: { completions: true } } }
+          select: {
+            user: { select: { deactivatedAt: true } },
+            _count: { select: { completions: true } }
+          }
         }
       },
       orderBy: { name: 'asc' }
@@ -112,7 +115,10 @@ export async function getComplianceKPIs(): Promise<ComplianceKPIs> {
 
     // 5. Assignments with zero completions (coverage gaps) — cap at 20
     prisma.assignment.findMany({
-      where: { completions: { none: {} } },
+      where: {
+        completions: { none: {} },
+        OR: [{ userId: null }, { user: { deactivatedAt: null } }]
+      },
       select: {
         customerCompany: { select: { name: true } },
         template: { select: { title: true } }
@@ -135,10 +141,12 @@ export async function getComplianceKPIs(): Promise<ComplianceKPIs> {
   // --- 1. Company completion rates ---
   const companyCompletionRates: CompanyCompletionRate[] = companiesRaw
     .map((c) => {
-      const total = c.assignments.length
-      const completed = c.assignments.filter(
-        (a) => a._count.completions > 0
-      ).length
+      // Nobody is waiting on a deactivated person's unsigned document
+      const expected = c.assignments.filter(
+        (a) => !a.user?.deactivatedAt || a._count.completions > 0
+      )
+      const total = expected.length
+      const completed = expected.filter((a) => a._count.completions > 0).length
       return {
         companyName: c.name,
         totalAssignments: total,
@@ -219,7 +227,10 @@ export async function getComplianceKPIs(): Promise<ComplianceKPIs> {
   const [companyUsersRaw, individualUsersRaw] = await Promise.all([
     companyIds.length > 0
       ? prisma.user.findMany({
-          where: { customerCompanyId: { in: companyIds } },
+          where: {
+            customerCompanyId: { in: companyIds },
+            deactivatedAt: null
+          },
           select: { id: true, displayName: true, customerCompanyId: true }
         })
       : Promise.resolve(
@@ -231,7 +242,7 @@ export async function getComplianceKPIs(): Promise<ComplianceKPIs> {
         ),
     individualIds.length > 0
       ? prisma.user.findMany({
-          where: { id: { in: individualIds } },
+          where: { id: { in: individualIds }, deactivatedAt: null },
           select: { id: true, displayName: true }
         })
       : Promise.resolve([] as { id: string; displayName: string }[])

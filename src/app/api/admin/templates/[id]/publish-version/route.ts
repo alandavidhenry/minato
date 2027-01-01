@@ -1,12 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 
+import { requireOwner } from '@/lib/access'
 import { getDocumentTemplateById } from '@/lib/document-templates'
-import { getServerSession } from '@/lib/session'
 import {
   areEligibleReviewers,
   submitVersionChange
 } from '@/lib/template-approvals'
-import { ADMIN_ROLES } from '@/types/rbac'
 import type { TemplateVersionChangePayload } from '@/types/template-approval'
 
 // Content fields a version change may carry; anything else in the body is ignored.
@@ -22,26 +21,14 @@ const VERSION_UPDATE_KEYS = [
   'sourceDocFileName'
 ] as const
 
-async function getAdminSession() {
-  const session = await getServerSession()
-  const roles = session?.user?.roles ?? []
-  if (!roles.some((r) => ADMIN_ROLES.includes(r))) return null
-  return session
-}
-
 // Tenant-library versions are not published directly: the change is queued
 // for a reviewer's approval, and POST .../approve publishes it.
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getAdminSession()
-  if (!session) {
-    return NextResponse.json(
-      { error: 'Unauthorized. Admin access required.' },
-      { status: 403 }
-    )
-  }
+  const access = await requireOwner()
+  if (access.response) return access.response
 
   try {
     const { id } = await params
@@ -105,7 +92,7 @@ export async function POST(
       templateId: id,
       payload,
       reviewerIds,
-      requestedById: session.user.id
+      requestedById: access.user.id
     })
 
     if (outcome === 'not-found') {

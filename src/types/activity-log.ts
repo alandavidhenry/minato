@@ -8,7 +8,13 @@ export enum ActivityType {
   RENAME = 'rename',
   DELETE = 'delete',
   MOVE = 'move',
-  IMPORT = 'import'
+  IMPORT = 'import',
+  SUPPORT_ACCESS = 'support_access',
+  USER_CREATED = 'user_created',
+  USER_INVITED = 'user_invited',
+  USER_UPDATED = 'user_updated',
+  USER_DEACTIVATED = 'user_deactivated',
+  USER_REACTIVATED = 'user_reactivated'
 }
 
 export interface ActivityLog {
@@ -19,4 +25,6 @@ export interface ActivityLog {
   activityType: ActivityType
   timestamp: string
   ipAddress?: string
+  /** Company the activity concerns */
+  companyId?: string | null
 }

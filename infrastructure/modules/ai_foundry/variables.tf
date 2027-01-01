@@ -34,6 +34,16 @@ variable "model_version" {
   type        = string
 }
 
+variable "risk_assessment_model" {
+  description = "Model for drafting risk assessments, or null to use the question model. One draft can use about 20,000 tokens, so capacity (thousands of tokens per minute) must be well above that"
+  type = object({
+    name     = string
+    version  = string
+    capacity = number
+  })
+  default = null
+}
+
 variable "model_deployment_sku_name" {
   description = "Deployment SKU — GlobalStandard is the cheapest serverless pay-per-token option with no reserved capacity; DataZoneStandard/Standard pin to a specific region/data zone instead"
   type        = string

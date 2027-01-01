@@ -1,8 +1,10 @@
 // src/app/api/documents/delete/route.ts
 import { NextRequest, NextResponse } from 'next/server'
 
+import { allows } from '@/app/api/documents/allow'
+import { normaliseBlobPath } from '@/lib/file-access'
+import { requireFileScope } from '@/lib/file-scope'
 import { getFileManager } from '@/lib/file-system'
-import { getServerSession } from '@/lib/session'
 
 interface DeleteRequestBody {
   items?: Array<{
@@ -23,11 +25,8 @@ interface DeleteResult {
 }
 
 export async function DELETE(request: NextRequest) {
-  // Check authentication
-  const session = await getServerSession()
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
+  const access = await requireFileScope()
+  if (access.response) return access.response
 
   try {
     // Get file manager instance
@@ -37,6 +36,31 @@ export async function DELETE(request: NextRequest) {
     const requestBody = (await request
       .json()
       .catch(() => ({}) as DeleteRequestBody)) as DeleteRequestBody
+
+    // Check every path up front so a mixed request deletes nothing. Only the
+    // path that will be deleted needs write access; the other field of an item
+    // is a label, but must still be a safe path.
+    const targets: unknown[] = []
+    const others: unknown[] = []
+    if (Array.isArray(requestBody.items)) {
+      for (const item of requestBody.items) {
+        const target = item?.isFolder ? (item.path ?? item.name) : item?.name
+        targets.push(target)
+        for (const value of [item?.name, item?.path]) {
+          if (value != null && value !== target) others.push(value)
+        }
+      }
+    }
+    if (Array.isArray(requestBody.names)) targets.push(...requestBody.names)
+    const queryName = request.nextUrl.searchParams.get('name')
+    if (queryName) targets.push(queryName)
+
+    if (
+      !targets.every((path) => allows(access.scope, path, 'write')) ||
+      others.some((path) => normaliseBlobPath(path) === null)
+    ) {
+      return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
+    }
 
     // Handle items deletion (files or folders)
     if (requestBody.items && Array.isArray(requestBody.items)) {
@@ -48,8 +72,8 @@ export async function DELETE(request: NextRequest) {
         if (item.isFolder) {
           const result = await fileManager.deleteFolder(
             itemPath,
-            session.user?.id ?? 'unknown',
-            session.user?.name ?? 'Unknown User'
+            access.user.id ?? 'unknown',
+            access.user.name ?? 'Unknown User'
           )
 
           results.push({
@@ -64,8 +88,8 @@ export async function DELETE(request: NextRequest) {
           // For files, use the file manager
           const result = await fileManager.deleteFile(
             item.name,
-            session.user?.id ?? 'unknown',
-            session.user?.name ?? 'Unknown User'
+            access.user.id ?? 'unknown',
+            access.user.name ?? 'Unknown User'
           )
 
           results.push({
@@ -91,8 +115,8 @@ export async function DELETE(request: NextRequest) {
         if (isFolder) {
           const result = await fileManager.deleteFolder(
             name,
-            session.user?.id ?? 'unknown',
-            session.user?.name ?? 'Unknown User'
+            access.user.id ?? 'unknown',
+            access.user.name ?? 'Unknown User'
           )
 
           results.push({
@@ -106,8 +130,8 @@ export async function DELETE(request: NextRequest) {
         } else {
           const result = await fileManager.deleteFile(
             name,
-            session.user?.id ?? 'unknown',
-            session.user?.name ?? 'Unknown User'
+            access.user.id ?? 'unknown',
+            access.user.name ?? 'Unknown User'
           )
 
           results.push({
@@ -131,8 +155,8 @@ export async function DELETE(request: NextRequest) {
       if (isFolder) {
         const result = await fileManager.deleteFolder(
           name,
-          session.user?.id ?? 'unknown',
-          session.user?.name ?? 'Unknown User'
+          access.user.id ?? 'unknown',
+          access.user.name ?? 'Unknown User'
         )
 
         return NextResponse.json({
@@ -145,8 +169,8 @@ export async function DELETE(request: NextRequest) {
       } else {
         const result = await fileManager.deleteFile(
           name,
-          session.user?.id ?? 'unknown',
-          session.user?.name ?? 'Unknown User'
+          access.user.id ?? 'unknown',
+          access.user.name ?? 'Unknown User'
         )
 
         return NextResponse.json({

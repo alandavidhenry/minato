@@ -48,7 +48,11 @@ export interface RiskAssessmentContent {
   /** Full-width notices shown above the hazard table */
   notices: string[]
   hazards: RiskHazard[]
-  /** Site or area assessed. Company RAs only. */
+  /** Company name, e.g. 'Tasty Foods Ltd'. Company RAs only. */
+  companyName?: string | null
+  /** Optional division of the company, e.g. 'Labs'. Company RAs only. */
+  division?: string | null
+  /** Site or area assessed, e.g. 'Warehouse'. Company RAs only. */
   location?: string | null
   /**
    * Review period in months. A library RA carries the Maximum Review Period
@@ -58,24 +62,19 @@ export interface RiskAssessmentContent {
    * the column on completion.
    */
   reviewPeriodMonths?: number | null
-  assessment?: RiskAssessmentRecord | null
   /**
-   * Notes shown below the header fields, for example a mentor requirement.
-   * Every imported template has the field; it is empty when there is nothing
-   * in it (D13).
+   * Review date the assessor picked instead of a period ('custom date picker'),
+   * as YYYY-MM-DD. When set it replaces reviewPeriodMonths.
+   */
+  customReviewDate?: string | null
+  assessment?: RiskAssessmentRecord | null
+  /** Print name of the optional second signatory. Company RAs only. */
+  reviewedByName?: string | null
+  /**
+   * The customer's own notes, shown below the header fields. Imported
+   * templates leave it empty (D23).
    */
   notes?: string | null
-  /**
-   * Signature blocks at the foot of the RA: one or two, and at least one.
-   * `role` names who signs (for example 'Mentor / Manager'). Print name,
-   * signature and date are always blank on the template. Absent means one
-   * block with no role.
-   */
-  signatureBlocks?: SignatureBlock[]
-}
-
-export interface SignatureBlock {
-  role: string | null
 }
 
 export type RiskBandId =
@@ -112,5 +111,7 @@ export type RiskCompletionIssue =
       hazardId: string
       rating: 'initial' | 'residual'
     }
+  | { code: 'missing-company-name' }
   | { code: 'missing-location' }
   | { code: 'missing-review-period' }
+  | { code: 'review-date-past' }

@@ -23,7 +23,7 @@ vi.mock('@/lib/user-database', () => ({
 // Helpers
 // ---------------------------------------------------------------------------
 
-const ADMIN_SESSION = { user: { roles: ['Tenant Admin'] } }
+const ADMIN_SESSION = { user: { roles: ['Platform Admin'] } }
 
 const BASE_USER = {
   id: 'user_123',

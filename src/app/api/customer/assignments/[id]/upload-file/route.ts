@@ -5,9 +5,9 @@
 import { BlobServiceClient } from '@azure/storage-blob'
 import { NextRequest, NextResponse } from 'next/server'
 
+import { requireSigner } from '@/lib/access'
 import { getAssignmentWithTemplate } from '@/lib/assignments'
-import { getServerSession } from '@/lib/session'
-import { CUSTOMER_ROLES } from '@/types/rbac'
+import { formUploadPrefix } from '@/lib/file-access'
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024 // 10MB
 
@@ -19,28 +19,22 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getServerSession()
-  const roles = session?.user?.roles ?? []
+  const access = await requireSigner()
+  if (access.response) return access.response
 
-  if (!roles.some((r) => CUSTOMER_ROLES.includes(r))) {
-    return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
-  }
-
-  const customerCompanyId = session?.user?.customerCompanyId
-  const userId = session?.user?.id
-
-  if (!customerCompanyId || !userId) {
-    return NextResponse.json(
-      { error: 'No company associated with this account.' },
-      { status: 403 }
-    )
-  }
+  const customerCompanyId = access.companyId
+  const userId = access.user.id
 
   try {
     const { id: assignmentId } = await params
     const assignment = await getAssignmentWithTemplate(assignmentId)
 
-    if (!assignment || assignment.customerCompanyId !== customerCompanyId) {
+    // An individual assignment must also belong to the signed-in user
+    if (
+      !assignment ||
+      assignment.customerCompanyId !== customerCompanyId ||
+      (assignment.userId && assignment.userId !== userId)
+    ) {
       return NextResponse.json(
         { error: 'Assignment not found.' },
         { status: 404 }
@@ -82,7 +76,7 @@ export async function POST(
       process.env.AZURE_STORAGE_CONTAINER_NAME!
     )
     const sanitizedName = sanitizeFilename(file.name)
-    const blobPath = `form-uploads/${assignmentId}/${userId}/${fieldId}-${Date.now()}-${sanitizedName}`
+    const blobPath = `${formUploadPrefix(assignmentId, userId)}/${fieldId}-${Date.now()}-${sanitizedName}`
     const blockBlobClient = containerClient.getBlockBlobClient(blobPath)
     await blockBlobClient.uploadData(buffer, {
       blobHTTPHeaders: {

@@ -16,6 +16,7 @@ import type { dataTableFeatures } from '@/components/ui/data-table/table-feature
 import { Input } from '@/components/ui/input'
 import { Table, TableBody } from '@/components/ui/table'
 import { toast } from '@/components/ui/use-toast'
+import { ADMIN_ROLES, getRoleLabel, UserRole } from '@/types/rbac'
 
 import type { ColumnDef } from '@tanstack/react-table'
 
@@ -37,11 +38,8 @@ interface User {
 
 type BadgeVariant = 'default' | 'destructive' | 'outline' | 'secondary'
 
-const INTERNAL_ROLES = new Set([
-  'Platform Admin',
-  'Tenant Admin',
-  'Tenant Staff'
-])
+// Minato team staff (shown as "Owner admin")
+const INTERNAL_ROLES = new Set<string>(ADMIN_ROLES)
 
 interface UserGroup {
   id: string
@@ -120,9 +118,8 @@ export default function UsersPage() {
   }
 
   function getRoleBadgeVariant(role: string): BadgeVariant {
-    if (role === 'Platform Admin' || role === 'Tenant Admin')
-      return 'destructive'
-    if (role === 'Tenant Staff') return 'default'
+    if (role === UserRole.PLATFORM_ADMIN) return 'destructive'
+    if (role === UserRole.CUSTOMER_ADMIN) return 'default'
     return 'secondary'
   }
 
@@ -172,7 +169,7 @@ export default function UsersPage() {
       enableSorting: false,
       cell: ({ row }) => (
         <Badge variant={getRoleBadgeVariant(row.original.role)}>
-          {row.original.role}
+          {getRoleLabel(row.original.role)}
         </Badge>
       )
     },

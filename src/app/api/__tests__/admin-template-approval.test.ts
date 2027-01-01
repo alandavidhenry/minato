@@ -40,7 +40,7 @@ vi.mock('@/lib/template-approvals', () => ({
   listReviewerCandidates: vi.fn()
 }))
 
-const ADMIN_SESSION = { user: { id: 'admin_1', roles: ['Tenant Admin'] } }
+const ADMIN_SESSION = { user: { id: 'admin_1', roles: ['Platform Admin'] } }
 const CUSTOMER_SESSION = { user: { id: 'cust_1', roles: ['Customer Admin'] } }
 const params = (id: string) => ({ params: Promise.resolve({ id }) })
 

@@ -1,24 +1,24 @@
 // src/components/risk-assessment/risk-assessment-view.tsx
-// Read view of a risk assessment (plan 1.3). Shows the header fields, notes,
-// notices, hazards with their ratings and the signature blocks. The hazard
-// table becomes stacked cards on a phone, and the page prints without the
-// app chrome. Band colours come from semantic tokens, never palette classes.
+// Read view of a risk assessment (plan 1.3). Shows the header fields, the empty
+// Notes field, notices and the hazard table. Each rating is Likelihood,
+// Severity and Total risk; only Total risk is coloured by band. The table
+// becomes stacked cards on a phone, and the page prints without the app chrome.
+// Band colours come from semantic tokens, never palette classes.
 import {
   type HeaderField,
   type RatingDisplay,
   headerFields,
-  notesLines,
-  ratingDisplay,
-  signatureBlocksOf
+  ratingDisplay
 } from '@/lib/risk-assessment-view'
 import { DEFAULT_RISK_MATRIX } from '@/lib/risk-matrix'
 import type {
   RiskAssessmentContent,
   RiskBandId,
-  RiskHazard
+  RiskHazard,
+  RiskRating
 } from '@/types/risk-assessment'
 
-const BAND_CLASSES: Record<RiskBandId, string> = {
+export const BAND_CLASSES: Record<RiskBandId, string> = {
   acceptable: 'bg-risk-acceptable text-risk-acceptable-foreground',
   adequate: 'bg-risk-adequate text-risk-adequate-foreground',
   tolerable: 'bg-risk-tolerable text-risk-tolerable-foreground',
@@ -27,8 +27,12 @@ const BAND_CLASSES: Record<RiskBandId, string> = {
 
 interface RiskAssessmentViewProps {
   content: RiskAssessmentContent
-  /** Shown as the heading. Defaults to the process or activity. */
+  /** Shown as the heading. Defaults to the activity or task. */
   title?: string
+  /** The next review date, if a review has moved it */
+  reviewDueAt?: string | null
+  /** 'cards' never shows the wide table, for narrow columns such as signing */
+  layout?: 'responsive' | 'cards'
 }
 
 function Value({ text }: { text: string }) {
@@ -56,20 +60,79 @@ function HeaderGrid({ fields }: { fields: HeaderField[] }) {
   )
 }
 
-function RatingCell({ display }: { display: RatingDisplay }) {
+/** Total risk: the only cell coloured by band. Shows the score and band name. */
+function TotalCell({ display }: { display: RatingDisplay }) {
   if (display.kind === 'unrated') {
-    return (
-      <span className='text-sm text-muted-foreground'>
-        Unrated – complete for your company to rate
-      </span>
-    )
+    return <td className='p-2 text-center text-muted-foreground'>Unrated</td>
   }
   return (
-    <span
-      className={`inline-block rounded px-2 py-1 text-sm font-medium ${BAND_CLASSES[display.band.id]}`}
+    <td
+      className={`p-2 text-center font-medium ${BAND_CLASSES[display.band.id]}`}
     >
-      {display.band.label} ({display.score})
-    </span>
+      <span className='block text-base'>{display.score}</span>
+      <span className='block text-xs'>{display.band.label}</span>
+    </td>
+  )
+}
+
+/** Likelihood, Severity and Total risk for one rating, as table cells */
+function RatingCells({ rating }: { rating: RiskRating | null | undefined }) {
+  return (
+    <>
+      <td className='p-2 text-center'>{rating?.likelihood ?? ''}</td>
+      <td className='p-2 text-center'>{rating?.severity ?? ''}</td>
+      <TotalCell display={ratingDisplay(rating)} />
+    </>
+  )
+}
+
+/** One rating on a phone card: likelihood, severity and total risk */
+function RatingCard({
+  label,
+  rating
+}: {
+  label: string
+  rating: RiskRating | null | undefined
+}) {
+  const display = ratingDisplay(rating)
+  return (
+    <div className='space-y-1'>
+      <p className='text-xs text-muted-foreground'>{label}</p>
+      <div className='grid grid-cols-3 gap-2 text-center text-sm'>
+        <div>
+          <p className='text-xs text-muted-foreground'>Likelihood</p>
+          <p>{rating?.likelihood ?? ''}</p>
+        </div>
+        <div>
+          <p className='text-xs text-muted-foreground'>Severity</p>
+          <p>{rating?.severity ?? ''}</p>
+        </div>
+        <div
+          className={
+            display.kind === 'rated'
+              ? `rounded px-1 py-1 ${BAND_CLASSES[display.band.id]}`
+              : ''
+          }
+        >
+          <p
+            className={
+              display.kind === 'rated'
+                ? 'text-xs'
+                : 'text-xs text-muted-foreground'
+            }
+          >
+            Total risk
+          </p>
+          {display.kind === 'rated' ? (
+            <p className='font-medium'>
+              {display.score} {display.band.label}
+            </p>
+          ) : (
+            <p className='text-muted-foreground'>Unrated</p>
+          )}
+        </div>
+      </div>
+    </div>
   )
 }
 
@@ -77,39 +140,27 @@ function HazardCard({ hazard }: { hazard: RiskHazard }) {
   return (
     <article className='space-y-3 rounded-lg border border-border bg-card p-4 print:break-inside-avoid'>
       <h3 className='font-semibold whitespace-pre-line'>{hazard.hazard}</h3>
-      <HazardFields hazard={hazard} />
-      <div className='grid grid-cols-2 gap-3 text-sm'>
+      <dl className='space-y-2 text-sm'>
         <div>
-          <p className='text-xs text-muted-foreground'>Initial rating</p>
-          <RatingCell display={ratingDisplay(hazard.initialRating)} />
+          <dt className='text-xs text-muted-foreground'>Those at risk</dt>
+          <dd className='whitespace-pre-line'>{hazard.personsAtRisk}</dd>
         </div>
         <div>
-          <p className='text-xs text-muted-foreground'>Residual rating</p>
-          <RatingCell display={ratingDisplay(hazard.residualRating)} />
+          <dt className='text-xs text-muted-foreground'>
+            Risk control measures
+          </dt>
+          <dd className='whitespace-pre-line'>{hazard.existingControls}</dd>
         </div>
-      </div>
+        <div>
+          <dt className='text-xs text-muted-foreground'>
+            Further actions to control (optional)
+          </dt>
+          <dd className='whitespace-pre-line'>{hazard.furtherActions}</dd>
+        </div>
+      </dl>
+      <RatingCard label='Initial rating' rating={hazard.initialRating} />
+      <RatingCard label='Residual rating' rating={hazard.residualRating} />
     </article>
-  )
-}
-
-function HazardFields({ hazard }: { hazard: RiskHazard }) {
-  return (
-    <dl className='space-y-2 text-sm'>
-      <div>
-        <dt className='text-xs text-muted-foreground'>Those at risk</dt>
-        <dd className='whitespace-pre-line'>{hazard.personsAtRisk}</dd>
-      </div>
-      <div>
-        <dt className='text-xs text-muted-foreground'>Existing controls</dt>
-        <dd className='whitespace-pre-line'>{hazard.existingControls}</dd>
-      </div>
-      <div>
-        <dt className='text-xs text-muted-foreground'>
-          Further actions to control
-        </dt>
-        <dd className='whitespace-pre-line'>{hazard.furtherActions}</dd>
-      </div>
-    </dl>
   )
 }
 
@@ -119,12 +170,32 @@ function HazardTable({ hazards }: { hazards: RiskHazard[] }) {
       <table className='w-full border-collapse text-sm'>
         <thead>
           <tr className='border-b border-border text-left text-xs text-muted-foreground'>
-            <th className='p-2 font-medium'>Hazard</th>
-            <th className='p-2 font-medium'>Those at risk</th>
-            <th className='p-2 font-medium'>Existing controls</th>
-            <th className='p-2 font-medium'>Further actions to control</th>
-            <th className='p-2 font-medium'>Initial rating</th>
-            <th className='p-2 font-medium'>Residual rating</th>
+            <th rowSpan={2} className='p-2 align-bottom font-medium'>
+              Hazard and how harm can occur
+            </th>
+            <th rowSpan={2} className='p-2 align-bottom font-medium'>
+              Those at risk
+            </th>
+            <th colSpan={3} className='p-2 text-center font-medium'>
+              Initial rating
+            </th>
+            <th rowSpan={2} className='p-2 align-bottom font-medium'>
+              Risk control measures
+            </th>
+            <th colSpan={3} className='p-2 text-center font-medium'>
+              Residual rating
+            </th>
+            <th rowSpan={2} className='p-2 align-bottom font-medium'>
+              Further actions to control (optional)
+            </th>
+          </tr>
+          <tr className='border-b border-border text-center text-xs text-muted-foreground'>
+            <th className='p-2 font-medium'>Likelihood</th>
+            <th className='p-2 font-medium'>Severity</th>
+            <th className='p-2 font-medium'>Total risk</th>
+            <th className='p-2 font-medium'>Likelihood</th>
+            <th className='p-2 font-medium'>Severity</th>
+            <th className='p-2 font-medium'>Total risk</th>
           </tr>
         </thead>
         <tbody>
@@ -139,17 +210,13 @@ function HazardTable({ hazards }: { hazards: RiskHazard[] }) {
               <td className='p-2 whitespace-pre-line'>
                 {hazard.personsAtRisk}
               </td>
+              <RatingCells rating={hazard.initialRating} />
               <td className='p-2 whitespace-pre-line'>
                 {hazard.existingControls}
               </td>
+              <RatingCells rating={hazard.residualRating} />
               <td className='p-2 whitespace-pre-line'>
                 {hazard.furtherActions}
-              </td>
-              <td className='p-2'>
-                <RatingCell display={ratingDisplay(hazard.initialRating)} />
-              </td>
-              <td className='p-2'>
-                <RatingCell display={ratingDisplay(hazard.residualRating)} />
               </td>
             </tr>
           ))}
@@ -163,7 +230,7 @@ function MatrixLegend() {
   return (
     <section aria-labelledby='risk-legend' className='space-y-2'>
       <h2 id='risk-legend' className='text-sm font-semibold'>
-        Risk bands
+        Total risk bands
       </h2>
       <ul className='grid gap-2 sm:grid-cols-2'>
         {DEFAULT_RISK_MATRIX.bands.map((band) => (
@@ -183,9 +250,10 @@ function MatrixLegend() {
 
 export function RiskAssessmentView({
   content,
-  title
+  title,
+  reviewDueAt,
+  layout = 'responsive'
 }: RiskAssessmentViewProps) {
-  const notes = notesLines(content)
   const hazards = content.hazards
   const anyRated = hazards.some((h) => h.initialRating || h.residualRating)
 
@@ -195,15 +263,11 @@ export function RiskAssessmentView({
         <h1 className='text-xl font-semibold'>
           {title ?? content.processOrActivity}
         </h1>
-        <HeaderGrid fields={headerFields(content)} />
-        {notes.length > 0 && (
-          <section aria-label='Notes' className='space-y-1 text-sm'>
-            <h2 className='text-xs font-medium text-muted-foreground'>Notes</h2>
-            {notes.map((line, i) => (
-              <p key={i}>{line}</p>
-            ))}
-          </section>
-        )}
+        <HeaderGrid fields={headerFields(content, reviewDueAt)} />
+        <section aria-label='Notes' className='space-y-1 text-sm'>
+          <h2 className='text-xs font-medium text-muted-foreground'>Notes</h2>
+          <Value text={content.notes ?? ''} />
+        </section>
       </header>
 
       {content.notices.length > 0 && (
@@ -217,8 +281,10 @@ export function RiskAssessmentView({
       )}
 
       <section aria-label='Hazards' className='space-y-4'>
-        <HazardTable hazards={hazards} />
-        <div className='space-y-3 md:hidden'>
+        {layout === 'responsive' && <HazardTable hazards={hazards} />}
+        <div
+          className={layout === 'cards' ? 'space-y-3' : 'space-y-3 md:hidden'}
+        >
           {hazards.map((hazard) => (
             <HazardCard key={hazard.id} hazard={hazard} />
           ))}
@@ -226,31 +292,6 @@ export function RiskAssessmentView({
       </section>
 
       {anyRated && <MatrixLegend />}
-
-      <section
-        aria-label='Signatures'
-        className='space-y-4 print:break-inside-avoid'
-      >
-        {signatureBlocksOf(content).map((block, i) => (
-          <div key={i} className='grid gap-3 text-sm sm:grid-cols-3'>
-            <p className='font-medium sm:col-span-3'>
-              {block.role ?? 'Signature'}
-            </p>
-            <div>
-              <p className='text-xs text-muted-foreground'>Print name</p>
-              <Value text='' />
-            </div>
-            <div>
-              <p className='text-xs text-muted-foreground'>Signed</p>
-              <Value text='' />
-            </div>
-            <div>
-              <p className='text-xs text-muted-foreground'>Date</p>
-              <Value text='' />
-            </div>
-          </div>
-        ))}
-      </section>
     </article>
   )
 }

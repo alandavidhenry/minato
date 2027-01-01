@@ -136,6 +136,12 @@ variable "gotenberg" {
   }
 }
 
+variable "signup_enabled" {
+  description = "Whether anyone can create a trial account at /auth/signup. Keep false until the terms and privacy pages have been reviewed"
+  type        = bool
+  default     = false
+}
+
 variable "ai_foundry" {
   description = "AI Foundry account + model deployment configuration (comprehension question generation)"
   type = object({
@@ -143,5 +149,10 @@ variable "ai_foundry" {
     model_version             = string
     model_deployment_sku_name = optional(string, "GlobalStandard")
     model_capacity            = optional(number, 1)
+    risk_assessment_model = optional(object({
+      name     = string
+      version  = string
+      capacity = optional(number, 50)
+    }))
   })
 }

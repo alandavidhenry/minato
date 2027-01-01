@@ -119,6 +119,7 @@ export async function createDocumentTemplate({
   sourceDocOriginalBlobPath,
   sourceDocFileName,
   riskAssessment,
+  copiedFromId,
   reviewOwnerId,
   reviewPeriodMonths,
   reviewerIds,
@@ -138,6 +139,8 @@ export async function createDocumentTemplate({
   sourceDocOriginalBlobPath?: string
   sourceDocFileName?: string
   riskAssessment?: RiskAssessmentContent
+  // Library risk assessment this company copy is made from
+  copiedFromId?: string
   reviewOwnerId?: string
   // Defaults to the tenant's default review period when omitted
   reviewPeriodMonths?: number
@@ -165,6 +168,7 @@ export async function createDocumentTemplate({
         sourceDocOriginalBlobPath,
         sourceDocFileName,
         riskAssessment: toJsonValue(riskAssessment),
+        copiedFromId,
         reviewOwnerId,
         reviewPeriodMonths: period,
         reviewDueAt: computeReviewDueAt(new Date(), period),
@@ -340,7 +344,7 @@ export async function updateDocumentTemplate(
 }
 
 // The content fields a version snapshot captures (review settings excluded).
-function buildTemplateSnapshot(
+export function buildTemplateSnapshot(
   template: Pick<DocumentTemplate, TemplateContentKey>
 ) {
   return {

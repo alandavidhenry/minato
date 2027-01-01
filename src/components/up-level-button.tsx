@@ -3,26 +3,29 @@
 import { ArrowUp } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 
+import { folderUrl, toRelativePath } from '@/app/documents/library-path'
 import { Button } from '@/components/ui/button'
 
 interface UpLevelButtonProps {
   readonly currentPath: string
+  readonly basePath?: string
+  readonly rootPath?: string
 }
 
-export function UpLevelButton({ currentPath }: UpLevelButtonProps) {
+export function UpLevelButton({
+  currentPath,
+  basePath = '/documents',
+  rootPath = ''
+}: UpLevelButtonProps) {
   const router = useRouter()
 
-  if (!currentPath) {
+  if (!toRelativePath(currentPath, rootPath)) {
     return null
   }
 
   const handleGoUp = () => {
     const parentPath = currentPath.split('/').slice(0, -1).join('/')
-    const url = parentPath
-      ? `/documents?path=${encodeURIComponent(parentPath)}`
-      : '/documents'
-
-    router.push(url)
+    router.push(folderUrl(parentPath, basePath, rootPath))
   }
 
   return (

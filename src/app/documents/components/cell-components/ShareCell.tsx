@@ -3,6 +3,7 @@
 import { QrCode, Share2 } from 'lucide-react'
 import { useState } from 'react'
 
+import { useLibrary } from '@/app/documents/library-context'
 import { QrCodeModal } from '@/components/qr-code-modal'
 import { ShareModal } from '@/components/share-modal'
 import { Button } from '@/components/ui/button'
@@ -17,6 +18,7 @@ interface ShareCellProps {
 
 export function ShareCell({ name }: ShareCellProps) {
   const { data: session } = useSession()
+  const { canShare } = useLibrary()
   const [isSharing, setIsSharing] = useState(false)
   const [shareUrl, setShareUrl] = useState<string | null>(null)
   const [showQrCode, setShowQrCode] = useState(false)
@@ -74,6 +76,8 @@ export function ShareCell({ name }: ShareCellProps) {
   const handleShareGenerated = (url: string) => {
     setShareUrl(url)
   }
+
+  if (!canShare) return null
 
   return (
     <>

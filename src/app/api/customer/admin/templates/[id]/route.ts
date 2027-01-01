@@ -1,18 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server'
 
+import { requireCompany, type CompanyAccess } from '@/lib/access'
+import { getCompanyTemplate } from '@/lib/company-template-access'
 import {
   deleteDocumentTemplate,
-  getDocumentTemplateById,
   updateDocumentTemplate
 } from '@/lib/document-templates'
+import { isAllowedTemplateBlobPath } from '@/lib/file-access'
 import { isValidReviewPeriod } from '@/lib/review-dates'
-import { getServerSession } from '@/lib/session'
 import { getUserById } from '@/lib/user-database'
 import { UserRole } from '@/types/rbac'
 
-async function getOwnedTemplateOrResponse(id: string, companyId: string) {
-  const template = await getDocumentTemplateById(id)
-  if (!template || template.ownerCompanyId !== companyId) {
+async function getOwnedTemplateOrResponse(id: string, access: CompanyAccess) {
+  const template = await getCompanyTemplate(id, access)
+  if (!template) {
     return {
       template: null,
       response: NextResponse.json(
@@ -28,24 +29,12 @@ export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getServerSession()
-  const roles = session?.user?.roles ?? []
-
-  if (!roles.includes(UserRole.CUSTOMER_ADMIN)) {
-    return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
-  }
-
-  const companyId = session?.user?.customerCompanyId
-  if (!companyId) {
-    return NextResponse.json({ error: 'No company assigned.' }, { status: 403 })
-  }
+  const access = await requireCompany('admin')
+  if (access.response) return access.response
 
   try {
     const { id } = await params
-    const { template, response } = await getOwnedTemplateOrResponse(
-      id,
-      companyId
-    )
+    const { template, response } = await getOwnedTemplateOrResponse(id, access)
     if (response) return response
 
     return NextResponse.json({ template })
@@ -62,24 +51,44 @@ export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getServerSession()
-  const roles = session?.user?.roles ?? []
-
-  if (!roles.includes(UserRole.CUSTOMER_ADMIN)) {
-    return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
-  }
-
-  const companyId = session?.user?.customerCompanyId
-  if (!companyId) {
-    return NextResponse.json({ error: 'No company assigned.' }, { status: 403 })
-  }
+  const access = await requireCompany('admin')
+  if (access.response) return access.response
+  const { companyId } = access
 
   try {
     const { id } = await params
-    const { response } = await getOwnedTemplateOrResponse(id, companyId)
+    const { template, response } = await getOwnedTemplateOrResponse(id, access)
     if (response) return response
 
     const updates = await request.json()
+
+    if (
+      updates.sourceType !== undefined &&
+      updates.sourceType !== template.sourceType
+    ) {
+      return NextResponse.json(
+        { error: 'Invalid template type' },
+        { status: 400 }
+      )
+    }
+
+    const pathFields = [
+      'sourceDocBlobPath',
+      'sourceDocOriginalBlobPath',
+      'blobPath'
+    ] as const
+    const pathsAllowed = pathFields.every((field) =>
+      isAllowedTemplateBlobPath(updates[field], {
+        companyId,
+        current: template[field]
+      })
+    )
+    if (!pathsAllowed) {
+      return NextResponse.json(
+        { error: 'Invalid document path' },
+        { status: 400 }
+      )
+    }
 
     if (
       updates.reviewPeriodMonths !== undefined &&
@@ -96,6 +105,13 @@ export async function PATCH(
     ) {
       return NextResponse.json(
         { error: 'reviewDueAt must be a valid date' },
+        { status: 400 }
+      )
+    }
+    // Risk assessments are saved through their own routes
+    if ('riskAssessment' in updates) {
+      return NextResponse.json(
+        { error: 'Invalid risk assessment content' },
         { status: 400 }
       )
     }
@@ -118,7 +134,7 @@ export async function PATCH(
     const success = await updateDocumentTemplate(
       id,
       updates,
-      session?.user?.id ?? null
+      access.user.id ?? null
     )
 
     if (!success) {
@@ -139,21 +155,12 @@ export async function DELETE(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getServerSession()
-  const roles = session?.user?.roles ?? []
-
-  if (!roles.includes(UserRole.CUSTOMER_ADMIN)) {
-    return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
-  }
-
-  const companyId = session?.user?.customerCompanyId
-  if (!companyId) {
-    return NextResponse.json({ error: 'No company assigned.' }, { status: 403 })
-  }
+  const access = await requireCompany('admin')
+  if (access.response) return access.response
 
   try {
     const { id } = await params
-    const { response } = await getOwnedTemplateOrResponse(id, companyId)
+    const { response } = await getOwnedTemplateOrResponse(id, access)
     if (response) return response
 
     const success = await deleteDocumentTemplate(id)

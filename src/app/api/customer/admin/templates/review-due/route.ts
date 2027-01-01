@@ -1,23 +1,14 @@
 import { NextResponse } from 'next/server'
 
-import { getServerSession } from '@/lib/session'
+import { requireCompany } from '@/lib/access'
 import { getTemplatesDueForReview } from '@/lib/template-reviews'
-import { UserRole } from '@/types/rbac'
 
 // The company's own self-serve templates that are overdue or due for review
 // soon — backs the summary card and the notification bell.
 export async function GET() {
-  const session = await getServerSession()
-  const roles = session?.user?.roles ?? []
-
-  if (!roles.includes(UserRole.CUSTOMER_ADMIN)) {
-    return NextResponse.json({ error: 'Unauthorized.' }, { status: 403 })
-  }
-
-  const companyId = session?.user?.customerCompanyId
-  if (!companyId) {
-    return NextResponse.json({ error: 'No company assigned.' }, { status: 403 })
-  }
+  const access = await requireCompany('admin')
+  if (access.response) return access.response
+  const { companyId } = access
 
   try {
     const templates = await getTemplatesDueForReview(new Date(), companyId)

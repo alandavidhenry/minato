@@ -17,6 +17,7 @@ import { PasswordInput } from '@/components/ui/password-input'
 function ResetPasswordContent() {
   const searchParams = useSearchParams()
   const token = searchParams.get('token') ?? ''
+  const isInvite = searchParams.get('invite') === '1'
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [isLoading, setIsLoading] = useState(false)
@@ -74,17 +75,25 @@ function ResetPasswordContent() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Set new password</CardTitle>
+        <CardTitle>
+          {isInvite ? 'Set your password' : 'Set new password'}
+        </CardTitle>
         <CardDescription>
           {success
-            ? 'Password updated successfully'
-            : 'Choose a new password for your account'}
+            ? isInvite
+              ? 'Your password is set'
+              : 'Password updated successfully'
+            : isInvite
+              ? 'Choose a password to finish setting up your account'
+              : 'Choose a new password for your account'}
         </CardDescription>
       </CardHeader>
       <CardContent>
         {success ? (
           <p className='text-sm text-muted-foreground'>
-            Your password has been reset.{' '}
+            {isInvite
+              ? 'You can now sign in.'
+              : 'Your password has been reset.'}{' '}
             <a
               href='/auth/signin'
               className='underline underline-offset-4 hover:text-primary'
@@ -95,7 +104,9 @@ function ResetPasswordContent() {
         ) : (
           <form onSubmit={handleSubmit} className='space-y-4'>
             <div className='space-y-2'>
-              <Label htmlFor='password'>New password</Label>
+              <Label htmlFor='password'>
+                {isInvite ? 'Password' : 'New password'}
+              </Label>
               <PasswordInput
                 id='password'
                 placeholder='••••••••'
@@ -116,12 +127,19 @@ function ResetPasswordContent() {
               />
             </div>
             {error && (
-              <div className='bg-destructive/10 p-3 rounded-md text-sm text-destructive'>
+              <div
+                role='alert'
+                className='bg-destructive/10 p-3 rounded-md text-sm text-destructive'
+              >
                 {error}
               </div>
             )}
             <Button type='submit' className='w-full' disabled={isLoading}>
-              {isLoading ? 'Updating...' : 'Reset password'}
+              {isLoading
+                ? 'Updating...'
+                : isInvite
+                  ? 'Set password'
+                  : 'Reset password'}
             </Button>
           </form>
         )}

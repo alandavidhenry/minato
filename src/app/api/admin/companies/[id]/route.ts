@@ -1,31 +1,23 @@
 // src/app/api/admin/companies/[id]/route.ts
 import { NextRequest, NextResponse } from 'next/server'
 
+import { requireOwner } from '@/lib/access'
 import {
+  COMPANY_PLANS,
+  COMPANY_STATUSES,
   deleteCustomerCompany,
   getCustomerCompanyById,
   updateCustomerCompany
 } from '@/lib/customer-companies'
 import { getFileManager } from '@/lib/file-system'
-import { getServerSession } from '@/lib/session'
-import { ADMIN_ROLES } from '@/types/rbac'
-
-async function checkAdminPermission() {
-  const session = await getServerSession()
-  const roles = session?.user?.roles ?? []
-  return roles.some((r) => ADMIN_ROLES.includes(r))
-}
+import { endCompanySessions } from '@/lib/session-guard'
 
 export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  if (!(await checkAdminPermission())) {
-    return NextResponse.json(
-      { error: 'Unauthorized. Admin access required.' },
-      { status: 403 }
-    )
-  }
+  const access = await requireOwner()
+  if (access.response) return access.response
 
   try {
     const { id } = await params
@@ -49,22 +41,31 @@ export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  if (!(await checkAdminPermission())) {
-    return NextResponse.json(
-      { error: 'Unauthorized. Admin access required.' },
-      { status: 403 }
-    )
-  }
+  const access = await requireOwner()
+  if (access.response) return access.response
 
   try {
     const { id } = await params
-    const updates = await request.json()
+    const { name, status, plan } = await request.json()
 
-    const success = await updateCustomerCompany(id, updates)
+    if (
+      (name !== undefined && (typeof name !== 'string' || !name.trim())) ||
+      (status !== undefined && !COMPANY_STATUSES.includes(status)) ||
+      (plan !== undefined && !COMPANY_PLANS.includes(plan))
+    ) {
+      return NextResponse.json(
+        { error: 'Invalid company details' },
+        { status: 400 }
+      )
+    }
+
+    const success = await updateCustomerCompany(id, { name, status, plan })
 
     if (!success) {
       return NextResponse.json({ error: 'Company not found' }, { status: 404 })
     }
+
+    if (status === 'suspended') await endCompanySessions(id)
 
     return NextResponse.json({ success: true })
   } catch (error) {
@@ -80,15 +81,8 @@ export async function DELETE(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getServerSession()
-  const roles = session?.user?.roles ?? []
-
-  if (!roles.some((r) => ADMIN_ROLES.includes(r))) {
-    return NextResponse.json(
-      { error: 'Unauthorized. Admin access required.' },
-      { status: 403 }
-    )
-  }
+  const access = await requireOwner()
+  if (access.response) return access.response
 
   try {
     const { id } = await params
@@ -113,8 +107,8 @@ export async function DELETE(
         const fileManager = getFileManager()
         await fileManager.deleteFolder(
           existing.folderPath,
-          session?.user?.id ?? 'system',
-          session?.user?.email ?? 'Admin'
+          access.user.id ?? 'system',
+          access.user.email ?? 'Admin'
         )
       } catch (err) {
         console.warn('Could not delete company folder:', err)

@@ -81,7 +81,10 @@ export function NotificationBell() {
   const href = isAdmin
     ? '/admin/completions/outstanding?overdueOnly=true'
     : '/customer/admin/completions'
-  const reviewHref = isAdmin ? '/admin/templates' : '/customer/admin/templates'
+  // The company page lists what is due, with a link to each
+  const reviewHref = isAdmin
+    ? '/admin/templates'
+    : '/customer/admin/completions'
   const totalCount = overdueCount + reviewCount
 
   return (

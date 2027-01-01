@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 
-import { getServerSession } from '@/lib/session'
+import { requireOwner } from '@/lib/access'
 import { markTemplateReviewed } from '@/lib/template-reviews'
-import { ADMIN_ROLES } from '@/types/rbac'
 
 // "Reviewed - no changes": restarts the review date and logs an audit entry
 // without bumping the template version or triggering re-signing.
@@ -10,14 +9,8 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getServerSession()
-  const roles = session?.user?.roles ?? []
-  if (!roles.some((r) => ADMIN_ROLES.includes(r))) {
-    return NextResponse.json(
-      { error: 'Unauthorized. Admin access required.' },
-      { status: 403 }
-    )
-  }
+  const access = await requireOwner()
+  if (access.response) return access.response
 
   try {
     const { id } = await params
@@ -31,7 +24,7 @@ export async function POST(
     }
 
     const result = await markTemplateReviewed(id, {
-      reviewedBy: session?.user?.id,
+      reviewedBy: access.user.id,
       note
     })
     if (!result) {

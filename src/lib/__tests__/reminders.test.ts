@@ -292,3 +292,29 @@ describe('getAssignmentsNeedingReminders', () => {
     expect(result[0].assignment.isOverdue).toBe(false)
   })
 })
+
+describe('deactivated users and suspended companies', () => {
+  const today = new Date('2026-06-09T00:00:00.000Z')
+
+  it('are left out of the queries', async () => {
+    mockPrisma.assignment.findMany.mockResolvedValue([BASE_ASSIGNMENT])
+    await getAssignmentsNeedingReminders(today)
+    expect(
+      mockPrisma.assignment.findMany.mock.calls[0][0].where.customerCompany
+    ).toEqual({ status: { not: 'suspended' } })
+    expect(mockPrisma.user.findMany.mock.calls[0][0].where.deactivatedAt).toBe(
+      null
+    )
+  })
+
+  it('skips an individual assignment of a deactivated user', async () => {
+    mockPrisma.assignment.findMany.mockResolvedValue([
+      { ...BASE_ASSIGNMENT, userId: 'user_1' }
+    ])
+    mockPrisma.user.findUnique.mockResolvedValue({
+      ...BASE_USER,
+      deactivatedAt: new Date()
+    })
+    expect(await getAssignmentsNeedingReminders(today)).toEqual([])
+  })
+})

@@ -17,11 +17,13 @@ export async function GET(
     const { companyId } = await params
 
     const company = await getCustomerCompanyById(companyId)
-    if (!company) {
+    if (!company || company.status === 'suspended') {
       return NextResponse.json({ error: 'Company not found' }, { status: 404 })
     }
 
-    const workers = await getNoEmailUsersByCompany(companyId)
+    const workers = (await getNoEmailUsersByCompany(companyId)).filter(
+      (worker) => !worker.deactivatedAt
+    )
 
     // For each worker, load their pending (uncompleted) assignments
     const workersWithAssignments = await Promise.all(
