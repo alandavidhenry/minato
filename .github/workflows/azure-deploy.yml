@@ -30,6 +30,10 @@ jobs:
     name: Deploy to Azure App Service
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
+    # Shared with TF-CD.yml, which says why
+    concurrency:
+      group: azure-${{ inputs.environment }}
+      queue: max
 
     steps:
       - name: Checkout code
