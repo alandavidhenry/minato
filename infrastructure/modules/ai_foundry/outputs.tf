@@ -8,14 +8,24 @@ output "ai_foundry_endpoint" {
   value       = azurerm_cognitive_account.ai_foundry.endpoint
 }
 
-output "deployment_name" {
-  description = "The deployment name to use as the model/engine identifier when calling the API"
-  value       = azurerm_cognitive_deployment.comprehension_questions.name
+output "question_deployment_name" {
+  description = "Deployment that suggests comprehension questions"
+  value       = local.deployment_names[var.question_model]
 }
 
-output "risk_assessment_deployment_name" {
-  description = "Deployment used to draft risk assessments; the question deployment when no separate one is set"
-  value       = var.risk_assessment_model == null ? azurerm_cognitive_deployment.comprehension_questions.name : azurerm_cognitive_deployment.risk_assessments[0].name
+output "draft_deployment_name" {
+  description = "Deployment that drafts risk assessments; the question deployment when none is chosen"
+  value       = local.deployment_names[coalesce(var.draft_model, var.question_model)]
+}
+
+output "review_deployment_name" {
+  description = "Deployment that checks each draft; the drafting one when none is chosen"
+  value       = local.deployment_names[coalesce(var.review_model, var.draft_model, var.question_model)]
+}
+
+output "model_deployment_names" {
+  description = "Deployments the AI test page can use"
+  value       = sort(values(local.deployment_names))
 }
 
 output "ai_foundry_primary_key" {

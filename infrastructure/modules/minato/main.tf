@@ -169,14 +169,15 @@ module "ai_foundry" {
 
   project                   = var.project
   environment               = var.environment
-  location                  = var.location
+  location                  = coalesce(var.ai_foundry.location, var.location)
   resource_group_name       = module.resource_group.resource_group_name
   key_vault_id              = module.key_vault.key_vault_id
-  model_name                = var.ai_foundry.model_name
-  model_version             = var.ai_foundry.model_version
   model_deployment_sku_name = var.ai_foundry.model_deployment_sku_name
-  model_capacity            = var.ai_foundry.model_capacity
-  risk_assessment_model     = var.ai_foundry.risk_assessment_model
+  models                    = var.ai_foundry.models
+  question_model            = var.ai_foundry.question_model
+  draft_model               = var.ai_foundry.draft_model
+  review_model              = var.ai_foundry.review_model
+  claude_organisation       = var.ai_foundry.claude_organisation
   tags                      = local.common_tags
 
   depends_on = [time_sleep.kv_deployer_propagation]
@@ -217,8 +218,10 @@ module "app_service" {
     "GOTENBERG_BASIC_AUTH_PASSWORD"         = "@Microsoft.KeyVault(SecretUri=${module.gotenberg.basic_auth_password_secret_versionless_id})"
     "AI_FOUNDRY_ENDPOINT"                   = "@Microsoft.KeyVault(SecretUri=${module.ai_foundry.ai_foundry_endpoint_secret_versionless_id})"
     "AI_FOUNDRY_KEY"                        = "@Microsoft.KeyVault(SecretUri=${module.ai_foundry.ai_foundry_key_secret_versionless_id})"
-    "AI_FOUNDRY_DEPLOYMENT_NAME"            = module.ai_foundry.deployment_name
-    "AI_FOUNDRY_RA_DEPLOYMENT_NAME"         = module.ai_foundry.risk_assessment_deployment_name
+    "AI_FOUNDRY_DEPLOYMENT_NAME"            = module.ai_foundry.question_deployment_name
+    "AI_FOUNDRY_RA_DEPLOYMENT_NAME"         = module.ai_foundry.draft_deployment_name
+    "AI_FOUNDRY_REVIEW_DEPLOYMENT_NAME"     = module.ai_foundry.review_deployment_name
+    "AI_FOUNDRY_TEST_MODELS"                = join(",", module.ai_foundry.model_deployment_names)
     "SIGNUP_ENABLED"                        = tostring(var.signup_enabled)
   })
 }

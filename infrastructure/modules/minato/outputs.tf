@@ -64,5 +64,5 @@ output "ai_foundry_endpoint" {
 
 output "ai_foundry_deployment_name" {
   description = "The deployment name to use as the model/engine identifier when calling the API"
-  value       = module.ai_foundry.deployment_name
+  value       = module.ai_foundry.question_deployment_name
 }

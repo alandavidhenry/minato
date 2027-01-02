@@ -54,14 +54,10 @@ To cut over:
 
 ## AI model capacity
 
-Two model deployments in the AI Foundry account, both set through `ai_foundry` in each environment's `terraform.tfvars`:
+Each deployment in the AI Foundry account has a limit in thousands of tokens a minute, set in `terraform.tfvars` (see [Foundry models](./provisioning.md#foundry-models)).
 
-| Deployment                | Used for                                                             | Set by                                                     | Default capacity                  |
-| ------------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------- | --------------------------------- |
-| `comprehension-questions` | Comprehension question suggestions, and drafts if no RA model is set | `model_name`, `model_version`, `model_capacity`            | 1 (about 1,000 tokens a minute)   |
-| `risk-assessments`        | AI-drafted risk assessments (optional)                               | `risk_assessment_model` with `name`, `version`, `capacity` | 50 (about 50,000 tokens a minute) |
-
-A draft can use about 20,000 tokens, so the question deployment at capacity 1 cannot draft reliably. Set `risk_assessment_model` before drafts are offered to customers. The app reads `AI_FOUNDRY_RA_DEPLOYMENT_NAME` for drafts and falls back to `AI_FOUNDRY_DEPLOYMENT_NAME`. Terraform has not been applied for this change yet.
+- GPT-6 Luna suggests the questions, and drafts until `draft_model` is set. It has 100 in Development and 20 in Production. 20 is too low for regular drafting, and Luna is weak on facts, so set `draft_model` before drafts are offered to customers.
+- The DeepSeek models have 20, which is the subscription's whole quota. A draft sends about 6,000 tokens and allows up to 16,000 back, so Azure may refuse some with a 429. If so, ask for more in the Foundry portal under Quota.
 
 ## Turning on sign-up
 
