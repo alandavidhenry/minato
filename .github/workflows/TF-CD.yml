@@ -20,6 +20,12 @@ on:
 
 jobs:
   Deployment:
+    # Shared with azure-deploy.yml, so that only one of them changes the app at
+    # a time. Terraform sends back the app version it read at the start, so a
+    # deploy during an apply would be undone. max keeps every waiting job.
+    concurrency:
+      group: azure-${{ inputs.ENVIRONMENT }}
+      queue: max
     environment:
       name: ${{ inputs.ENVIRONMENT }}
     defaults:

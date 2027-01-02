@@ -16,6 +16,8 @@ CI/CD via GitHub Actions: `main` → dev, release → prod.
 
 `DATABASE_URL` must be a GitHub environment secret for both `dev` and `prod`.
 
+**The app deploy and the Terraform apply take turns.** Both jobs share a concurrency group for each environment (`azure-Development`, `azure-Production`). Terraform ignores changes to the app version, but it still sends back the one it read at the start when it updates any other app setting. Without the group, a deploy during an apply is undone. Do not run `terraform apply` by hand during a deploy, as the group does not cover that.
+
 ## Health checks
 
 Two routes, deliberately split:
