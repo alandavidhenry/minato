@@ -11,6 +11,7 @@ export const MAX_TITLE_LENGTH = 200
 const MAX_CONTENT_LENGTH = 300_000
 const MAX_HAZARDS = 100
 const MAX_NOTICES = 30
+export const MAX_REASON_LENGTH = 1000
 
 export function fail(error: string, status = 400) {
   return NextResponse.json({ error }, { status })
@@ -39,6 +40,20 @@ export function parseUpdatedAt(value: unknown): string | null {
   return typeof value === 'string' && !Number.isNaN(Date.parse(value))
     ? value
     : null
+}
+
+/** What completing and submitting both send */
+export function parseChange(
+  body: Record<string, unknown>
+): { updatedAt: string; changeReason?: string } | { error: string } {
+  const updatedAt = parseUpdatedAt(body.updatedAt)
+  if (!updatedAt) return { error: 'Missing required field: updatedAt' }
+  const changeReason =
+    typeof body.changeReason === 'string' ? body.changeReason.trim() : undefined
+  if (changeReason && changeReason.length > MAX_REASON_LENGTH) {
+    return { error: `Keep the reason to ${MAX_REASON_LENGTH} characters` }
+  }
+  return { updatedAt, changeReason }
 }
 
 type ParsedText =

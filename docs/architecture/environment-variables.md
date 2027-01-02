@@ -50,17 +50,24 @@ The canonical reference for every variable the app and its tooling read. The REA
 
 ## AI (risk assessment drafts and question suggestions)
 
-| Variable                        | Purpose                                                                                      | Local    | Deployed                                       |
-| ------------------------------- | -------------------------------------------------------------------------------------------- | -------- | ---------------------------------------------- |
-| `AI_FOUNDRY_ENDPOINT`           | Azure AI Foundry endpoint.                                                                   | Optional | Key Vault                                      |
-| `AI_FOUNDRY_KEY`                | Azure AI Foundry key.                                                                        | Optional | Key Vault                                      |
-| `AI_FOUNDRY_DEPLOYMENT_NAME`    | Model deployment used for question generation.                                               | Optional | Terraform                                      |
-| `AI_FOUNDRY_RA_DEPLOYMENT_NAME` | Model deployment used to draft risk assessments. Falls back to `AI_FOUNDRY_DEPLOYMENT_NAME`. | Optional | Terraform (`ai_foundry.risk_assessment_model`) |
-| `AI_FOUNDRY_API_VERSION`        | API version override.                                                                        | Optional | Not set (default `2024-10-21`)                 |
+| Variable                            | Purpose                                                                                      | Local    | Deployed                                |
+| ----------------------------------- | -------------------------------------------------------------------------------------------- | -------- | --------------------------------------- |
+| `OLLAMA_MODEL`                      | Local Ollama model, such as `qwen2.5:7b`. When set, it is used instead of Foundry.           | Optional | Never set                               |
+| `OLLAMA_URL`                        | Address of Ollama. Default `http://127.0.0.1:11434`.                                         | Optional | Never set                               |
+| `AI_FOUNDRY_ENDPOINT`               | Azure AI Foundry endpoint.                                                                   | Optional | Key Vault                               |
+| `AI_FOUNDRY_KEY`                    | Azure AI Foundry key.                                                                        | Optional | Key Vault                               |
+| `AI_FOUNDRY_DEPLOYMENT_NAME`        | Model deployment used for question generation.                                               | Optional | Terraform (`ai_foundry.question_model`) |
+| `AI_FOUNDRY_RA_DEPLOYMENT_NAME`     | Model deployment used to draft risk assessments. Falls back to `AI_FOUNDRY_DEPLOYMENT_NAME`. | Optional | Terraform (`ai_foundry.draft_model`)    |
+| `AI_FOUNDRY_REVIEW_DEPLOYMENT_NAME` | Model deployment that checks each draft. Falls back to the drafting one.                     | Optional | Terraform (`ai_foundry.review_model`)   |
+| `AI_FOUNDRY_TEST_MODELS`            | Models owner admins can run on the AI test page, separated by commas.                        | Optional | Terraform (`ai_foundry.models`)         |
 
-Without an endpoint, key and deployment, "Draft with AI" shows as not set up and the rest of the app works.
+Without `OLLAMA_MODEL`, or a Foundry endpoint, key and deployment, "Draft with AI" shows as not set up and the rest of the app works.
 
-One draft can use about 20,000 tokens. The question deployment has a capacity of 1 (about 1,000 tokens a minute), so Azure refuses drafts on it. Set `risk_assessment_model`, or raise `model_capacity`, before using drafts.
+**Model deployments.** Any deployment name works for the three settings above. One that starts with `claude-` is called through Anthropic's API, so keep that prefix for Claude models and for no others. For `AI_FOUNDRY_TEST_MODELS`, name each deployment exactly as its id in `src/lib/ai-models.ts`, such as `gpt-6.1-terra`.
+
+**Local AI.** Run `ollama pull qwen2.5:7b`, set `OLLAMA_MODEL=qwen2.5:7b` in `.env.local`, and restart the dev server. A draft and its check take about two minutes on an 8 GB graphics card. Each is allowed up to 280 seconds. `src/lib/ai-ollama.ts` sets a 16,384-token context, because Ollama's default silently cuts long prompts. If the app runs in a container, set `OLLAMA_URL=http://host.docker.internal:11434`.
+
+On Foundry, drafting is allowed 120 seconds and checking 90, because App Service drops a request after about 230. One draft and its check can use about 30,000 tokens. Until `draft_model` is set, the question model drafts too. Set it before offering drafts to customers (see [Foundry models](../infrastructure/provisioning.md#foundry-models)).
 
 ## Cron
 

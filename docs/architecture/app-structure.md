@@ -17,12 +17,12 @@
 
 Company pages under `customer/admin/`:
 
-| Page               | Needs                                           |
-| ------------------ | ----------------------------------------------- |
-| `risk-assessments` | `ra:edit` (`ra:approve` to complete and assign) |
-| `completions`      | `completions:view`                              |
-| `templates`        | Customer Admin                                  |
-| `users`            | `users:manage`                                  |
+| Page               | Needs                                                    |
+| ------------------ | -------------------------------------------------------- |
+| `risk-assessments` | `ra:edit` (`ra:approve` to complete, approve and assign) |
+| `completions`      | `completions:view`                                       |
+| `templates`        | Customer Admin                                           |
+| `users`            | `users:manage`                                           |
 
 `customer/files` needs `files:view`. Its `Completed Forms` folder is read-only.
 
@@ -34,7 +34,8 @@ Route notes:
 - Drill-downs: `admin/assignments` (all assignments) and `admin/completions/history` (all completions, filtered client-side by date).
 - AI questions: `admin/templates/[id]/generate-questions` and the customer-admin equivalents for templates and risk assessments. POST only. Nothing is written until the admin saves in the edit dialog.
 - Every non-public API route starts with a guard from `src/lib/access.ts`: `requireOwner`, `requireCompany` or `requireSigner` (file routes use `requireFileScope`). The company id comes from the session, never the request. `route-guards.test.ts` fails if a route has no guard.
-- Risk assessments: `customer/admin/risk-assessments` lists the company's own and the library. `new` drafts with AI. `[id]` is the editor and read view. APIs under `/api/customer/admin/risk-assessments`: list, copy or blank (`POST`), `library`, `draft` (AI), and per id save (`PUT`), delete, `complete`, `discard`, `pdf`, `generate-questions`.
+- Risk assessments: `customer/admin/risk-assessments` lists the company's own and the library. `new` drafts with AI. `[id]` is the editor and read view. APIs under `/api/customer/admin/risk-assessments`: list, copy or blank (`POST`), `library`, `draft` (AI), and per id save (`PUT`), delete, `complete`, `submit`, `approve`, `send-back`, `discard`, `pdf`, `generate-questions`. `/api/customer/admin/settings/second-approval` holds the company switch.
+- AI test: `admin/ai-test` lets owner admins pick the drafting and checking models, run both on a brief and compare costs. Nothing is saved and no allowance is used. Model prices and scores are typed into `src/lib/ai-models.ts`.
 - Users: `/api/customer/admin/users` adds people. A person with an email gets a 7-day invitation. Without one they sign on the kiosk and need a line manager.
 - Support: "Open workspace" on a company page (`/api/admin/workspace`) sets an 8-hour cookie. The `customer/admin` pages then work for that company, with a banner. It is logged.
 - Kiosk: `GET /api/signoff/[companyId]` lists workers with `verificationType` (`employeeNumber` | `dateOfBirth` | null). `POST /api/signoff/[companyId]/[assignmentId]/complete` needs a matching `verificationValue` when set (case-insensitive for employee number).
@@ -57,11 +58,11 @@ Route notes:
 - `pdf/`: `completion-pdf.tsx` (`@react-pdf/renderer`, embeds the signature and "Valid until" / review date).
 - `access.ts`, `company-user-rules.ts`, `company-users.ts`: tenant boundary and company user management.
 - `file-access.ts`, `file-scope.ts`: who may use which file.
-- `company-risk-assessments.ts`, `risk-assessment-*.ts`: RA lifecycle, library search and AI drafting.
+- `company-risk-assessments.ts`, `second-approval.ts`, `risk-assessment-*.ts`: RA lifecycle, approval, library search, AI drafting and checking.
 - `entitlements.ts`, `ai-usage.ts`, `rate-limit.ts`, `sign-up.ts`: plans, AI allowance, public request limits, sign-up.
 - `signature.ts`: validates a PNG data URL and its size.
 - `document-text-extraction.ts`: PDF text via `pdfjs-dist` legacy build. Capped at 20 pages / 15,000 characters.
-- `ai-foundry.ts`: shared Azure AI Foundry client.
+- `ai-client.ts`: the one entry point for AI. Uses `ai-ollama.ts` when `OLLAMA_MODEL` is set (local development), otherwise `ai-foundry.ts`, which passes Claude deployments to `ai-claude.ts`.
 - `comprehension-question-source.ts` and `comprehension-question-generation.ts`: AI question generation. Output is validated against the same rules as the client.
 
 ## Other conventions

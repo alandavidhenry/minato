@@ -18,7 +18,7 @@ vi.mock('@/lib/session', () => ({ getServerSession: mocks.session }))
 vi.mock('next/headers', () => ({
   cookies: async () => ({ get: () => undefined })
 }))
-vi.mock('@/lib/ai-foundry', () => ({
+vi.mock('@/lib/ai-client', () => ({
   isAiDraftingConfigured: mocks.configured
 }))
 vi.mock('@/lib/ai-usage', () => ({
@@ -33,11 +33,12 @@ vi.mock('@/lib/customer-companies', () => ({
 vi.mock('@/lib/document-templates', () => ({
   createDocumentTemplate: mocks.create
 }))
-vi.mock('@/lib/risk-assessment-draft', async (original) => ({
-  parseBrief: (await original<{ parseBrief: unknown }>()).parseBrief,
-  draftRiskAssessment: mocks.draft
+vi.mock('@/lib/risk-assessment-generation', () => ({
+  generateRiskAssessment: mocks.draft
 }))
 vi.mock('@/lib/prisma', () => ({ default: {} }))
+
+const REVIEW = { addedHazards: ['Fire'], concerns: [], model: 'checker' }
 
 function signIn(permissions: string[] = ['ra:edit']) {
   mocks.session.mockResolvedValue({
@@ -69,7 +70,11 @@ beforeEach(() => {
     sourceIds: ['RA1'],
     model: 'm',
     inputTokens: 1,
-    outputTokens: 2
+    outputTokens: 2,
+    review: REVIEW,
+    reviewError: null,
+    draftMs: 10,
+    reviewMs: 5
   })
   mocks.create.mockResolvedValue({ id: 't1' })
 })
@@ -83,10 +88,18 @@ describe('POST /api/customer/admin/risk-assessments/draft', () => {
       ownerCompanyId: 'c1',
       sourceType: 'risk-assessment'
     })
-    expect(mocks.finish).toHaveBeenCalledWith(
-      'g1',
-      expect.objectContaining({ templateId: 't1', sourceIds: ['RA1'] })
-    )
+    expect(mocks.finish).toHaveBeenCalledWith('g1', {
+      model: 'm',
+      inputTokens: 1,
+      outputTokens: 2,
+      sourceIds: ['RA1'],
+      result: {
+        title: 'Welding',
+        content: { hazards: [], reviewPeriodMonths: 12 },
+        review: REVIEW
+      },
+      templateId: 't1'
+    })
   })
 
   it.each([

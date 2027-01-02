@@ -8,10 +8,19 @@ const LABELS: Record<RiskAssessmentStatus, string> = {
 }
 
 export function StatusBadge({
-  status
+  status,
+  awaitingApproval = false
 }: {
   readonly status: RiskAssessmentStatus
+  readonly awaitingApproval?: boolean
 }) {
+  if (awaitingApproval) {
+    return (
+      <Badge variant='warning' className='text-xs'>
+        Waiting for approval
+      </Badge>
+    )
+  }
   return (
     <Badge
       variant={status === 'completed' ? 'secondary' : 'outline'}

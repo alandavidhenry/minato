@@ -43,6 +43,23 @@ describe('getAiDraftInfo', () => {
     expect(await getAiDraftInfo('t1', 'c1')).toBeNull()
   })
 
+  it.each([
+    [{ title: 'Before checks existed' }, undefined],
+    [{ review: null }, null],
+    [
+      { review: { addedHazards: ['Fire'], concerns: [], model: 'secret' } },
+      { addedHazards: ['Fire'], concerns: [] }
+    ]
+  ])('reports the check stored in %j', async (result, review) => {
+    db.aiGeneration.findFirst.mockResolvedValue({
+      createdAt: NOW,
+      sourceIds: [],
+      result
+    })
+    db.documentTemplate.findMany.mockResolvedValue([])
+    expect((await getAiDraftInfo('t1', 'c1'))?.review).toEqual(review)
+  })
+
   it('names sources from the library or this company only', async () => {
     db.aiGeneration.findFirst.mockResolvedValue({
       createdAt: NOW,

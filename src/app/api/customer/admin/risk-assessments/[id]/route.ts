@@ -8,13 +8,12 @@ import {
 } from '@/lib/company-risk-assessments'
 import { deleteDocumentTemplate } from '@/lib/document-templates'
 
+import { failResult } from '../results'
 import { fail, parseText, parseUpdatedAt, readBody } from '../validation'
 
 type Context = { params: Promise<{ id: string }> }
 
 const NOT_FOUND = 'Risk assessment not found'
-const CONFLICT =
-  'Someone else changed this risk assessment. Reload to see their changes.'
 
 export async function GET(_request: NextRequest, { params }: Context) {
   const access = await requireCompany('ra:edit')
@@ -55,11 +54,7 @@ export async function PUT(request: NextRequest, { params }: Context) {
       { title, content, questions },
       updatedAt
     )
-    if (!result.ok) {
-      return result.reason === 'conflict'
-        ? fail(CONFLICT, 409)
-        : fail(NOT_FOUND, 404)
-    }
+    if (!result.ok) return failResult(result)
     return NextResponse.json({ updatedAt: result.updatedAt })
   } catch (error) {
     console.error('Error saving company risk assessment:', error)

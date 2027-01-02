@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 
 import { requireCompany } from '@/lib/access'
-import { isAiDraftingConfigured } from '@/lib/ai-foundry'
+import { isAiDraftingConfigured } from '@/lib/ai-client'
 import {
   failAiGeneration,
   finishAiGeneration,
@@ -10,10 +10,11 @@ import {
 } from '@/lib/ai-usage'
 import { getCustomerCompanyById } from '@/lib/customer-companies'
 import { createDocumentTemplate } from '@/lib/document-templates'
-import { draftRiskAssessment, parseBrief } from '@/lib/risk-assessment-draft'
+import { parseBrief } from '@/lib/risk-assessment-draft'
+import { generateRiskAssessment } from '@/lib/risk-assessment-generation'
 
-// Drafting takes longer than an ordinary request
-export const maxDuration = 180
+// Drafting and checking take longer than an ordinary request
+export const maxDuration = 300
 
 function fail(error: string, status: number) {
   return NextResponse.json({ error }, { status })
@@ -68,10 +69,10 @@ export async function POST(request: NextRequest) {
     }
     generationId = reservation.id
 
-    const { title, content, ...usage } = await draftRiskAssessment(brief, {
-      id: companyId,
-      name: company.name
-    })
+    const { title, content, review, ...draft } = await generateRiskAssessment(
+      brief,
+      { id: companyId, name: company.name }
+    )
     const template = await createDocumentTemplate({
       title,
       category: 'Risk Assessment',
@@ -84,8 +85,11 @@ export async function POST(request: NextRequest) {
     if (!template) throw new Error('The draft could not be saved')
 
     await finishAiGeneration(generationId, {
-      ...usage,
-      result: { title, content },
+      model: draft.model,
+      inputTokens: draft.inputTokens,
+      outputTokens: draft.outputTokens,
+      sourceIds: draft.sourceIds,
+      result: { title, content, review },
       templateId: template.id
     })
     return NextResponse.json({ id: template.id }, { status: 201 })

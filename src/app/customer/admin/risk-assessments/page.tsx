@@ -6,10 +6,12 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 
 import { PageHeader } from '@/components/page-header'
+import { useRBAC } from '@/components/providers/rbac-provider'
 import { AiDraftButton } from '@/components/risk-assessment/ai-draft-button'
 import { useAiAllowance } from '@/components/risk-assessment/ai-use-allowance'
 import { LibrarySection } from '@/components/risk-assessment/library-section'
 import { NewBlankDialog } from '@/components/risk-assessment/new-blank-dialog'
+import { SecondApprovalSetting } from '@/components/risk-assessment/second-approval-setting'
 import { StatusBadge } from '@/components/risk-assessment/status-badge'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/use-toast'
@@ -19,6 +21,7 @@ const API = '/api/customer/admin/risk-assessments'
 
 export default function CompanyRiskAssessmentsPage() {
   const router = useRouter()
+  const { isCompanyAdmin } = useRBAC()
   const [copies, setCopies] = useState<CompanyRiskAssessmentSummary[] | null>(
     null
   )
@@ -93,10 +96,13 @@ export default function CompanyRiskAssessmentsPage() {
                 className='flex flex-wrap items-center justify-between gap-3 p-4'
               >
                 <div className='min-w-0 space-y-1'>
-                  <p className='flex flex-wrap items-center gap-2 font-medium'>
+                  <div className='flex flex-wrap items-center gap-2 font-medium'>
                     {copy.title}
-                    <StatusBadge status={copy.status} />
-                  </p>
+                    <StatusBadge
+                      status={copy.status}
+                      awaitingApproval={copy.awaitingApproval}
+                    />
+                  </div>
                   <p className='text-xs text-muted-foreground'>
                     Version {copy.version}
                     {copy.assessedByName &&
@@ -118,6 +124,8 @@ export default function CompanyRiskAssessmentsPage() {
           </ul>
         )}
       </section>
+
+      {isCompanyAdmin && <SecondApprovalSetting />}
 
       <LibrarySection
         busyId={busyId}

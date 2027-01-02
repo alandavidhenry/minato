@@ -198,7 +198,7 @@ A consultant can complete an RA on a client's behalf, in which case the consulta
 
 ### 1.7 AI drafts a new RA when the library has none (effort M–L)
 
-**Built, partly.** `src/lib/risk-assessment-draft.ts` drafts from a brief, with about five similar library RAs as examples (found by full-text search), plus the company's own completed RAs. Ratings are left blank, and a person rates and completes the draft. Usage is counted per company per month against the plan (`src/lib/entitlements.ts`). Not yet: quality checked with a real model (see future considerations).
+**Built, partly.** `src/lib/risk-assessment-draft.ts` drafts from a brief, with about five similar library RAs as examples (found by full-text search), plus the company's own completed RAs. A second model then checks the draft, adds missed hazards and lists points to check. Ratings are left blank, and a person rates and completes the draft. Usage is counted per company per month against the plan (`src/lib/entitlements.ts`). It runs on a local Ollama model in development and on Foundry when deployed. Not yet: quality checked on the Foundry model (see future considerations). Owner admins compare models on `/admin/ai-test`.
 
 The steps below are the design.
 

@@ -101,6 +101,45 @@ export async function sendReminderNotification(
   )
 }
 
+/** Asks the people who may approve a risk assessment to look at it */
+export async function sendApprovalRequest(
+  recipients: AssignmentRecipient[],
+  title: string,
+  submittedByName: string,
+  link: string
+): Promise<void> {
+  await sendEmails(
+    recipients,
+    `Approval needed: ${title}`,
+    (name) => `
+            <p>Hi ${escapeHtml(name)},</p>
+            <p>${escapeHtml(submittedByName)} has sent <strong>${escapeHtml(title)}</strong> for approval.</p>
+            <p>Workers cannot be asked to sign it until someone approves it.</p>
+            <p><a href="${escapeHtml(link)}">Check the risk assessment</a></p>
+          `
+  )
+}
+
+/** Tells the assessor why their risk assessment was not approved */
+export async function sendApprovalReturned(
+  recipient: AssignmentRecipient,
+  title: string,
+  returnedByName: string,
+  comment: string,
+  link: string
+): Promise<void> {
+  await sendEmails(
+    [recipient],
+    `Changes needed: ${title}`,
+    (name) => `
+            <p>Hi ${escapeHtml(name)},</p>
+            <p>${escapeHtml(returnedByName)} sent back <strong>${escapeHtml(title)}</strong>:</p>
+            <p>${escapeHtml(comment)}</p>
+            <p><a href="${escapeHtml(link)}">Open the risk assessment</a></p>
+          `
+  )
+}
+
 export async function sendTemplateReviewReminder(
   recipients: AssignmentRecipient[],
   templateTitle: string,

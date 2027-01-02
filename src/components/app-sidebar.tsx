@@ -9,6 +9,7 @@ import {
   FileCheck,
   FilePlus2,
   FileText,
+  FlaskConical,
   FolderOpen,
   Gauge,
   History,
@@ -62,7 +63,8 @@ const OWNER_GROUPS: NavGroup[] = [
     label: 'Documents',
     items: [
       { name: 'Templates', href: '/admin/templates', icon: FileText },
-      { name: 'File library', href: '/documents', icon: FolderOpen }
+      { name: 'File library', href: '/documents', icon: FolderOpen },
+      { name: 'AI test', href: '/admin/ai-test', icon: FlaskConical }
     ]
   },
   {

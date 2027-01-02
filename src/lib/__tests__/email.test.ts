@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  sendApprovalRequest,
+  sendApprovalReturned,
   sendAssignmentNotification,
   sendReminderNotification,
   sendUserInvitation
@@ -24,6 +26,25 @@ beforeEach(() => {
   process.env.AZURE_COMMUNICATION_CONNECTION_STRING =
     'endpoint=https://test;accesskey=abc'
   process.env.ACS_SENDER_ADDRESS = 'noreply@test.com'
+})
+
+describe('approval emails', () => {
+  const ALEX = { email: 'alex@test.com', name: 'Alex' }
+  const LINK = 'http://localhost:3000/customer/admin/risk-assessments/ra1'
+  const sent = () => mockBeginSend.mock.calls[0][0].content
+
+  it('asks an approver to check the risk assessment', async () => {
+    await sendApprovalRequest([ALEX], 'Ladders', 'Sam Lee', LINK)
+    expect(sent().subject).toBe('Approval needed: Ladders')
+    expect(sent().html).toContain('Sam Lee')
+    expect(sent().html).toContain(LINK)
+  })
+
+  it('passes on the comment without trusting it as HTML', async () => {
+    await sendApprovalReturned(ALEX, 'Ladders', 'Sam', '<b>Add LPG</b>', LINK)
+    expect(sent().subject).toBe('Changes needed: Ladders')
+    expect(sent().html).toContain('&lt;b&gt;Add LPG&lt;/b&gt;')
+  })
 })
 
 describe('sendAssignmentNotification', () => {

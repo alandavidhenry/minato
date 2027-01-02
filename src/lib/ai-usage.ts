@@ -1,5 +1,6 @@
 // Counts each company's use of AI against its monthly allowance
 import type { Prisma } from '@/generated/prisma/client'
+import type { DraftReview } from '@/types/ai-draft-review'
 
 import { getEntitlements } from './entitlements'
 import prisma from './prisma'
@@ -128,6 +129,15 @@ export interface AiDraftInfo {
   createdAt: string
   /** The assessments the model was shown */
   sources: { title: string; reference: string | null }[]
+  /** Null when the check failed. Missing on drafts made before it existed. */
+  review?: DraftReview | null
+}
+
+function readReview(result: unknown): DraftReview | null | undefined {
+  const review = (result as { review?: DraftReview | null } | null)?.review
+  if (!review) return review
+  // The models and tokens used are not for customers
+  return { addedHazards: review.addedHazards, concerns: review.concerns }
 }
 
 /** How AI drafted this risk assessment, or null when a person wrote it */
@@ -137,7 +147,7 @@ export async function getAiDraftInfo(
 ): Promise<AiDraftInfo | null> {
   const draft = await prisma.aiGeneration.findFirst({
     where: { templateId, customerCompanyId: companyId, status: 'succeeded' },
-    select: { createdAt: true, sourceIds: true }
+    select: { createdAt: true, sourceIds: true, result: true }
   })
   if (!draft) return null
 
@@ -151,6 +161,7 @@ export async function getAiDraftInfo(
   })
   return {
     createdAt: draft.createdAt.toISOString(),
+    review: readReview(draft.result),
     sources: sources.map(({ title, riskAssessment }) => ({
       title,
       reference:

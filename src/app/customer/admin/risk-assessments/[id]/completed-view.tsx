@@ -7,6 +7,8 @@ import { RiskAssessmentView } from '@/components/risk-assessment/risk-assessment
 import { Button } from '@/components/ui/button'
 import type { RiskAssessmentText } from '@/lib/company-risk-assessments'
 
+import { QuestionList } from './question-list'
+
 export function CompletedView({
   text,
   reviewDueAt,
@@ -51,23 +53,7 @@ export function CompletedView({
         content={text.content}
         reviewDueAt={reviewDueAt}
       />
-      {text.questions && text.questions.length > 0 && (
-        <section className='space-y-2' aria-labelledby='ra-questions'>
-          <h2 id='ra-questions' className='text-sm font-semibold'>
-            Questions
-          </h2>
-          <ol className='list-decimal space-y-2 pl-5 text-sm'>
-            {text.questions.map((q) => (
-              <li key={q.id}>
-                {q.question}
-                <span className='block text-muted-foreground'>
-                  Answer: {q.answer}
-                </span>
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
+      <QuestionList questions={text.questions} />
     </div>
   )
 }

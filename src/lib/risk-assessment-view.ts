@@ -44,17 +44,19 @@ export function formatReviewPeriod(months: number | null | undefined): string {
 }
 
 /**
- * The review date the assessor picked, or the completion date plus the review
- * period. Null until the RA is completed, so the date is never shown early.
+ * The review date the assessor picked, or the date it was completed (or
+ * approved by a second person) plus the review period. Null until then, so the
+ * date is never shown early.
  */
 export function reviewDueDate(content: RiskAssessmentContent): Date | null {
-  const assessedAt = content.assessment?.assessedAt
-  if (!assessedAt) return null
+  const { assessment } = content
+  if (!assessment) return null
+  const completedAt = assessment.approvedAt ?? assessment.assessedAt
   if (isValidCustomReviewDate(content.customReviewDate)) {
     return new Date(`${content.customReviewDate}T00:00:00Z`)
   }
   if (!content.reviewPeriodMonths) return null
-  return computeReviewDueAt(new Date(assessedAt), content.reviewPeriodMonths)
+  return computeReviewDueAt(new Date(completedAt), content.reviewPeriodMonths)
 }
 
 /** The period as the header shows it: '1 year', or the custom date picked */

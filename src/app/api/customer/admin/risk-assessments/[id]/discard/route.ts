@@ -1,11 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 
 import { requireCompany } from '@/lib/access'
-import {
-  discardCompanyRiskAssessmentChanges,
-  getCompanyRiskAssessment
-} from '@/lib/company-risk-assessments'
+import { discardCompanyRiskAssessmentChanges } from '@/lib/company-risk-assessments'
 
+import { failResult } from '../../results'
 import { fail, parseUpdatedAt, readBody } from '../../validation'
 
 export async function POST(
@@ -21,20 +19,12 @@ export async function POST(
     const updatedAt = parseUpdatedAt((await readBody(request)).updatedAt)
     if (!updatedAt) return fail('Missing required field: updatedAt')
 
-    if (!(await getCompanyRiskAssessment(id, companyId))) {
-      return fail('Risk assessment not found', 404)
-    }
     const result = await discardCompanyRiskAssessmentChanges(
       id,
       companyId,
       updatedAt
     )
-    if (!result.ok) {
-      return fail(
-        'Someone else changed this risk assessment. Reload to see their changes.',
-        409
-      )
-    }
+    if (!result.ok) return failResult(result)
     return NextResponse.json({ updatedAt: result.updatedAt })
   } catch (error) {
     console.error('Error discarding risk assessment changes:', error)

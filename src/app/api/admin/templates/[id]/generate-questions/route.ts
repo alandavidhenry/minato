@@ -1,7 +1,6 @@
 // src/app/api/admin/templates/[id]/generate-questions/route.ts
-// Suggests draft comprehension questions for a template using the Azure AI
-// Foundry model deployment (infrastructure/modules/ai_foundry/). Nothing is
-// written to the database here - the admin reviews/edits the suggestions in
+// Suggests draft comprehension questions for a template using AI
+// (src/lib/ai-client.ts). Nothing is written to the database here - the admin reviews/edits the suggestions in
 // edit-template-dialog.tsx and only persists them via the existing Save/
 // Publish flow (human-review gate).
 import { NextRequest, NextResponse } from 'next/server'

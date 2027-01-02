@@ -76,7 +76,7 @@ describe('AiDraftFields', () => {
     const html = render({ submitting: true })
 
     expect(html).toMatch(/<fieldset disabled/)
-    expect(html).toContain('This can take up to two minutes.')
+    expect(html).toContain('This can take up to four minutes.')
   })
 })
 
