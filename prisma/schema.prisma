@@ -214,6 +214,25 @@ model AiGeneration {
   @@index([templateId])
 }
 
+// A kept run from the owner AI test page (src/lib/ai-test-runs.ts), to compare
+// models. Minato's own: no company data, and no allowance is used. Costs and
+// model details are stored because prices change.
+model AiTestRun {
+  id              String   @id @default(cuid())
+  createdById     String // not a foreign key, so runs survive the user
+  brief           Json
+  draftModel      String
+  reviewModel     String
+  draftModelInfo  Json? // AiModelInfo; null for the local model
+  reviewModelInfo Json?
+  draftCost       Float? // US dollars
+  reviewCost      Float?
+  result          Json // GenerationResult
+  createdAt       DateTime @default(now())
+
+  @@index([createdAt])
+}
+
 // A reusable H&S document maintained by the consultancy, or a company-specific
 // document created by a Customer Admin (P17 self-serve portal).
 // blobPath is the path to the template file in Azure Blob Storage; nullable

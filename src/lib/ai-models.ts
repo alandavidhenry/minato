@@ -157,6 +157,18 @@ export function costOf(modelId: string, use: TokenUse): number | null {
   )
 }
 
+/** What a run cost. Null when the tokens or the model's price are unknown. */
+export function actualCost(
+  modelId: string,
+  use: { inputTokens: number | null; outputTokens: number | null } | null
+): number | null {
+  if (!use || use.inputTokens === null || use.outputTokens === null) return null
+  return costOf(modelId, {
+    inputTokens: use.inputTokens,
+    outputTokens: use.outputTokens
+  })
+}
+
 /** US dollars for one drafted and checked assessment of typical length */
 export function estimateCost(
   draftModel: string,
