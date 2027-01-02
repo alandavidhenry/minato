@@ -1,13 +1,14 @@
 'use client'
 
 // Owner admins try models for drafting and checking risk assessments, and
-// compare what they cost. Nothing here is saved.
+// compare what they cost. A run is kept only when they save it.
 import { useEffect, useState, type FormEvent } from 'react'
 
 import { formatDollars } from '@/components/ai-test/format'
 import { ModelSelect } from '@/components/ai-test/model-select'
 import { ModelTable } from '@/components/ai-test/model-table'
-import { TestResult, type TestRun } from '@/components/ai-test/test-result'
+import { SavedRuns } from '@/components/ai-test/saved-runs'
+import { TestResult } from '@/components/ai-test/test-result'
 import { PageHeader } from '@/components/page-header'
 import {
   BriefFields,
@@ -23,8 +24,10 @@ import {
   TYPICAL_DRAFT,
   TYPICAL_REVIEW
 } from '@/lib/ai-models'
+import type { SavedTestRun, TestRun } from '@/types/ai-test'
 
 const API = '/api/admin/ai-test'
+const RUNS_API = `${API}/runs`
 const DEFAULT_MODEL = 'gpt-6.1-terra'
 // The full plan's monthly allowance of drafts, in entitlements.ts
 const DEFAULT_DRAFTS = 50
@@ -45,6 +48,11 @@ export default function AiTestPage() {
   const [running, setRunning] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [run, setRun] = useState<TestRun | null>(null)
+  const [saveState, setSaveState] = useState<'unsaved' | 'saving' | 'saved'>(
+    'unsaved'
+  )
+  const [savedRuns, setSavedRuns] = useState<SavedTestRun[]>([])
+  const [savedError, setSavedError] = useState<string | null>(null)
 
   useUnsavedWarning(running)
 
@@ -65,6 +73,61 @@ export default function AiTestPage() {
       })
   }, [])
 
+  useEffect(() => {
+    fetch(RUNS_API)
+      .then(async (res) => {
+        if (!res.ok) throw new Error('Failed to load saved runs')
+        const { runs } = (await res.json()) as { runs: SavedTestRun[] }
+        setSavedRuns(runs)
+      })
+      .catch(() =>
+        setSavedError(
+          'Could not load the saved runs. Refresh the page to try again.'
+        )
+      )
+  }, [])
+
+  async function save() {
+    setSaveState('saving')
+    setSavedError(null)
+    try {
+      const res = await fetch(RUNS_API, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ run })
+      })
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(body.error ?? 'Failed to save the run')
+      setSavedRuns((current) => [body.run, ...current])
+      setSaveState('saved')
+    } catch (err) {
+      setSavedError(
+        err instanceof Error ? err.message : 'Failed to save the run'
+      )
+      setSaveState('unsaved')
+    }
+  }
+
+  async function remove({ id }: SavedTestRun) {
+    setSavedError(null)
+    const res = await fetch(`${RUNS_API}/${id}`, { method: 'DELETE' }).catch(
+      () => null
+    )
+    // Already gone counts as deleted
+    if (res?.ok || res?.status === 404) {
+      setSavedRuns((current) => current.filter((other) => other.id !== id))
+    } else {
+      setSavedError('Failed to delete the run')
+    }
+  }
+
+  function fillForm(saved: SavedTestRun) {
+    setBrief(saved.brief)
+    setDraftModel(saved.draftModel)
+    setReviewModel(saved.reviewModel)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
   const canRun =
     available !== null &&
     available.includes(draftModel) &&
@@ -81,6 +144,7 @@ export default function AiTestPage() {
     }
     setError(null)
     setRun(null)
+    setSaveState('unsaved')
     setRunning(true)
     try {
       const res = await fetch(API, {
@@ -91,7 +155,7 @@ export default function AiTestPage() {
       // A gateway timeout returns a page, not JSON
       const body = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(body.error ?? 'The test failed.')
-      setRun({ ...body, draftModel, reviewModel })
+      setRun({ ...body, brief, draftModel, reviewModel })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'The test failed.')
     } finally {
@@ -103,7 +167,7 @@ export default function AiTestPage() {
     <div className='space-y-8'>
       <PageHeader
         title='AI test'
-        description='Draft a risk assessment with any two models. Nothing is saved.'
+        description='Draft a risk assessment with any two models, and save the runs to compare.'
       />
 
       <form noValidate onSubmit={submit} className='max-w-2xl space-y-4'>
@@ -157,7 +221,37 @@ export default function AiTestPage() {
         </p>
       </form>
 
-      {run && <TestResult run={run} />}
+      {savedError && (
+        <p role='alert' className='text-sm text-destructive'>
+          {savedError}
+        </p>
+      )}
+
+      {run && (
+        <TestResult
+          run={run}
+          action={
+            <Button
+              variant='outline'
+              onClick={save}
+              disabled={saveState !== 'unsaved'}
+            >
+              {saveState === 'saving'
+                ? 'Saving…'
+                : saveState === 'saved'
+                  ? 'Saved'
+                  : 'Save this run'}
+            </Button>
+          }
+        />
+      )}
+
+      <SavedRuns
+        runs={savedRuns}
+        disabled={running}
+        onUseInputs={fillForm}
+        onDelete={remove}
+      />
 
       <section className='space-y-4' aria-labelledby='ai-test-costs'>
         <h2 id='ai-test-costs' className='text-sm font-medium'>

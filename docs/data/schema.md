@@ -16,7 +16,7 @@ One `CustomerCompany` is one tenant ([ADR-016](../decisions/016-company-is-the-t
 
 ## Models
 
-`Tenant`, `User`, `Session`, `Account`, `Verification`, `PasswordReset`, `RateLimit`, `ActivityLog`, `CustomerCompany`, `AiGeneration`, `DocumentTemplate`, `TemplateVersionHistory`, `TemplateReview`, `TemplateChangeRequest`, `TemplateChangeReviewer`, `Assignment`, `CompletionRecord`.
+`Tenant`, `User`, `Session`, `Account`, `Verification`, `PasswordReset`, `RateLimit`, `ActivityLog`, `CustomerCompany`, `AiGeneration`, `AiTestRun`, `DocumentTemplate`, `TemplateVersionHistory`, `TemplateReview`, `TemplateChangeRequest`, `TemplateChangeReviewer`, `Assignment`, `CompletionRecord`.
 
 ### User
 
@@ -54,6 +54,10 @@ Monthly AI limits and library copies (`src/lib/entitlements.ts`). An owner admin
 | ----- | --------- | -------------------- | -------------- |
 | trial | 5         | 20                   | 10             |
 | full  | 50        | 200                  | unlimited      |
+
+### AiTestRun
+
+A run saved on the owner AI test page (`src/lib/ai-test-runs.ts`): the brief, both models, the result, and the costs and model details as they were when saved. Minato's own, not tied to a company. Owner admins delete them by hand.
 
 ### RateLimit
 
