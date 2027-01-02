@@ -97,11 +97,41 @@ Apply locally with the SP's credentials, not your admin account (see [operations
 
 **Terraform has not been applied for these settings.** They exist in code only until a plan and apply run in each environment.
 
-- **`ai_foundry.risk_assessment_model`** (optional, in `ai_foundry` in each `terraform.tfvars`): a second model deployment, `risk-assessments`, for drafting risk assessments. It takes `name`, `version` and `capacity`, and capacity defaults to 50 (50,000 tokens a minute). A draft can use about 20,000 tokens, so keep capacity well above that. If it is not set, drafts use the question model.
-- **`ai_foundry.model_capacity`** (default 1, about 1,000 tokens a minute) sizes the question deployment. `terraform.tfvars` does not set it, so the question model has only 1 unit today. That is too low for drafting, so set `risk_assessment_model` before drafts are used. Capacity applies to the pinned regional SKUs only; the default `GlobalStandard` SKU is pay-per-token.
+- **`ai_foundry`**: the Foundry account and its models. See [Foundry models](#foundry-models).
 - **`signup_enabled`** (top-level, default `false`): turns on self-serve sign-up at `/auth/signup`, which sets `SIGNUP_ENABLED`. Keep it `false` until `/terms` has been reviewed (steps in [operations](./operations.md#turning-on-sign-up)).
 
-The app reads `AI_FOUNDRY_RA_DEPLOYMENT_NAME` and falls back to `AI_FOUNDRY_DEPLOYMENT_NAME`. Terraform sets both.
+## Foundry models
+
+Set in `ai_foundry` in each `terraform.tfvars`. Every deployment is `GlobalStandard`: you pay per token, and nothing while it is idle. Microsoft may process the text in any region.
+
+| Setting                       | What it does                                                                                                                       |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `location`                    | Region of the account. Defaults to the main `location`. Changing it replaces the account, its address and its key.                 |
+| `question_model`              | Which key in `models` suggests comprehension questions. Required.                                                                  |
+| `models`                      | Every model to deploy. Each key is the catalogue name, and must match an id in `src/lib/ai-models.ts`.                             |
+| `draft_model`, `review_model` | Which key in `models` drafts, and which checks. Without them, drafts use the question model and the drafting model does the check. |
+| `claude_organisation`         | `name`, `country_code` and `industry` of the company accepting Anthropic's terms. Needed for any Claude model.                     |
+
+Capacity is a limit in thousands of tokens a minute, not a charge. A draft and its check can use about 30,000 tokens.
+
+**Development** uses Sweden Central, because Claude is not offered in UK South. It lists all eight models. **Production** has only GPT-6 Luna, the question model.
+
+**To turn on GLM:** its host, Fireworks, is outside Microsoft's EU Data Boundary commitments. Read the terms, then register it once per subscription. It can take 30 minutes. Until then, applying with GLM in `models` fails.
+
+```powershell
+az feature register --namespace Microsoft.CognitiveServices --name Fireworks.EnableDeploy --subscription <SUBSCRIPTION_ID>
+az feature show --namespace Microsoft.CognitiveServices --name Fireworks.EnableDeploy --subscription <SUBSCRIPTION_ID> --query properties.state
+```
+
+**To turn on Claude:** read [Anthropic's commercial terms](https://www.anthropic.com/legal/commercial-terms). Then set `claude_organisation` to the company's real details, with its registered legal name. Applying it accepts the terms for that company. Terraform uses the `azapi` provider for these, because `azurerm` cannot send the details.
+
+**To add or update a model:** list what a region offers, with exact names, formats and versions:
+
+```powershell
+az cognitiveservices model list -l swedencentral --subscription <SUBSCRIPTION_ID> --query "[?kind=='AIServices'].model.{name:name,format:format,version:version}" -o table
+```
+
+Terraform sets `AI_FOUNDRY_DEPLOYMENT_NAME`, `AI_FOUNDRY_RA_DEPLOYMENT_NAME`, `AI_FOUNDRY_REVIEW_DEPLOYMENT_NAME` and `AI_FOUNDRY_TEST_MODELS` from these.
 
 ## What Terraform manages
 

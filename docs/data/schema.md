@@ -40,12 +40,13 @@ One `CustomerCompany` is one tenant ([ADR-016](../decisions/016-company-is-the-t
 - `folderPath String? @unique`: the company's blob folder, and the boundary of its files.
 - `status` (`active | suspended`): a suspended company cannot sign in (`src/lib/session-guard.ts`) or use the kiosk.
 - `plan` (`trial | full`): limits below. `termsAcceptedAt?` is set by self-serve sign-up.
+- `requireSecondApproval Boolean @default(false)`: a second person must approve each RA. See [templates](./templates.md#company-risk-assessments).
 - `reviewPeriodMonths Int?`: company override for its own templates' review period. Resolution: company override → tenant default → 12.
 - `completionRetentionYears Int?` is planned, not built. See [retention](./retention-and-immutability.md).
 
 ### AiGeneration
 
-One use of AI by a company (`src/lib/ai-usage.ts`): `kind` (`ra-draft | questions`), `status` (`pending | succeeded | failed`), model, token counts, `request`, `result`, `sourceIds` and `templateId`. Failed uses do not count. Deleted with the company.
+One use of AI by a company (`src/lib/ai-usage.ts`): `kind` (`ra-draft | questions`), `status` (`pending | succeeded | failed`), model, token counts, `request`, `result`, `sourceIds` and `templateId`. For drafts, the model and tokens are the drafter's, and `result.review` holds the check with its own. Failed uses do not count. Deleted with the company.
 
 Monthly AI limits and library copies (`src/lib/entitlements.ts`). An owner admin sets the plan.
 

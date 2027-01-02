@@ -27,8 +27,13 @@ document_intelligence = {
 }
 
 ai_foundry = {
-  model_name    = "gpt-5.4-nano"
-  model_version = "2026-03-17"
+  # Which of the models below suggests comprehension questions
+  question_model = "gpt-6-luna"
+
+  # capacity is thousands of tokens a minute
+  models = {
+    "gpt-6-luna" = { format = "OpenAI", version = "2026-09-22", capacity = 20 }
+  }
 }
 
 default_admin_email = "alandavidhenry@outlook.com"

@@ -58,7 +58,7 @@ When a document is revised, the Client Administrator uploads the new version. Th
 
 ### Risk Assessments
 
-A risk assessment is written in the app instead of uploaded. An AI draft leaves every rating blank: a named person rates each hazard and completes it before it can be assigned. Steps 2 to 7 are then the same, and the signed record includes the risk assessment itself. Later edits become a new version when they are completed.
+A risk assessment is written in the app instead of uploaded. An AI draft is checked by a second AI model and leaves every rating blank: a named person rates each hazard and completes it before it can be assigned. A company can also require a second person to approve it. Steps 2 to 7 are then the same, and the signed record includes the risk assessment itself. Later edits become a new version when they are completed.
 
 ### Administrator Responsibilities
 
@@ -119,6 +119,8 @@ If you'd rather run these individually instead of via Docker Compose (e.g. the V
    ```
 
    Then set `BETTER_AUTH_SECRET` (generate one with `openssl rand -base64 32`) and `DEFAULT_ADMIN_EMAIL`. Add `AZURE_COMMUNICATION_CONNECTION_STRING`/`ACS_SENDER_ADDRESS` only if you need to test email. The [environment variables](#environment-variables) table says what each value does. Never commit `.env.local`.
+
+   For risk assessment drafts and question suggestions, install [Ollama](https://ollama.com), run `ollama pull qwen2.5:7b` and set `OLLAMA_MODEL=qwen2.5:7b`. See [local AI](docs/architecture/environment-variables.md#ai-risk-assessment-drafts-and-question-suggestions).
 
 3. Start the backing services:
 

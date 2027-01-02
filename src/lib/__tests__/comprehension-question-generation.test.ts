@@ -27,14 +27,13 @@ beforeEach(() => {
   process.env.AI_FOUNDRY_ENDPOINT =
     'https://aif-minato-dev-uks.openai.azure.com'
   process.env.AI_FOUNDRY_KEY = 'fake-key'
-  process.env.AI_FOUNDRY_DEPLOYMENT_NAME = 'comprehension-questions'
+  process.env.AI_FOUNDRY_DEPLOYMENT_NAME = 'gpt-6-luna'
 })
 
 afterEach(() => {
   delete process.env.AI_FOUNDRY_ENDPOINT
   delete process.env.AI_FOUNDRY_KEY
   delete process.env.AI_FOUNDRY_DEPLOYMENT_NAME
-  delete process.env.AI_FOUNDRY_API_VERSION
   vi.unstubAllGlobals()
   vi.clearAllMocks()
 })
@@ -48,7 +47,7 @@ describe('generateComprehensionQuestions', () => {
     )
   })
 
-  it('posts to the deployment chat-completions endpoint with the api-key header', async () => {
+  it('posts to the v1 chat-completions endpoint with the api-key header', async () => {
     const mockFetch = vi.fn().mockResolvedValue(
       mockChatCompletion({
         questions: [
@@ -67,26 +66,14 @@ describe('generateComprehensionQuestions', () => {
     expect(mockFetch).toHaveBeenCalledTimes(1)
     const [url, init] = mockFetch.mock.calls[0]
     expect(url).toBe(
-      'https://aif-minato-dev-uks.openai.azure.com/openai/deployments/comprehension-questions/chat/completions?api-version=2024-10-21'
+      'https://aif-minato-dev-uks.openai.azure.com/openai/v1/chat/completions'
     )
     expect(init.headers['api-key']).toBe('fake-key')
     const body = JSON.parse(init.body)
+    expect(body.model).toBe('gpt-6-luna')
     expect(body.response_format).toEqual({ type: 'json_object' })
-  })
-
-  it('uses a custom AI_FOUNDRY_API_VERSION when provided', async () => {
-    process.env.AI_FOUNDRY_API_VERSION = '2025-01-01-preview'
-    const mockFetch = vi.fn().mockResolvedValue(
-      mockChatCompletion({
-        questions: [{ question: 'Q1?', options: ['A', 'B'], answer: 'A' }]
-      })
-    )
-    vi.stubGlobal('fetch', mockFetch)
-
-    await generateComprehensionQuestions('text')
-
-    const [url] = mockFetch.mock.calls[0]
-    expect(url).toContain('api-version=2025-01-01-preview')
+    // GPT-6 models refuse one unless their reasoning is turned off
+    expect(body).not.toHaveProperty('temperature')
   })
 
   it('returns validated questions with generated ids', async () => {

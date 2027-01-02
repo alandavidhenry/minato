@@ -1,12 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  approveCompanyRiskAssessment,
   completeCompanyRiskAssessment,
   discardCompanyRiskAssessmentChanges,
   getAssignmentBlock,
   getCompanyRiskAssessment,
   listCompanyRiskAssessments,
-  saveCompanyRiskAssessment
+  returnCompanyRiskAssessment,
+  saveCompanyRiskAssessment,
+  submitCompanyRiskAssessment
 } from '@/lib/company-risk-assessments'
 import type { RiskAssessmentContent } from '@/types/risk-assessment'
 
@@ -64,6 +67,9 @@ function row(overrides: Record<string, unknown> = {}) {
     changeReason: null,
     riskAssessment: DRAFT,
     riskAssessmentDraft: null,
+    riskAssessmentSubmission: null,
+    riskAssessmentReturn: null,
+    ownerCompany: { requireSecondApproval: false },
     reviewDueAt: new Date('2027-06-01T00:00:00Z'),
     updatedAt: new Date(SAVED),
     ...overrides
@@ -107,7 +113,8 @@ describe('reading', () => {
   it('only ever looks inside the given company', async () => {
     await getCompanyRiskAssessment('ra', 'c1')
     expect(template.findFirst).toHaveBeenCalledWith({
-      where: { id: 'ra', ownerCompanyId: 'c1', sourceType: 'risk-assessment' }
+      where: { id: 'ra', ownerCompanyId: 'c1', sourceType: 'risk-assessment' },
+      include: { ownerCompany: { select: { requireSecondApproval: true } } }
     })
   })
 
@@ -138,6 +145,7 @@ describe('reading', () => {
       hazardCount: 1,
       version: 3,
       status: 'changed',
+      awaitingApproval: false,
       assessedByName: 'First Assessor',
       reviewDueAt: '2027-06-01T00:00:00.000Z',
       updatedAt: SAVED
@@ -260,6 +268,169 @@ describe('completing', () => {
     })
     expect(template.update.mock.calls[0][0].data).not.toHaveProperty(
       'reviewOwnerId'
+    )
+  })
+})
+
+describe('second approval', () => {
+  const SAM = { id: 'u1', name: 'Sam Lee' }
+  const ALEX = { id: 'u2', name: 'Alex Roe' }
+  const ON = { ownerCompany: { requireSecondApproval: true } }
+  const SUBMISSION = {
+    submittedById: 'u1',
+    submittedByName: 'Sam Lee',
+    submittedAt: '2027-01-10T08:00:00.000Z',
+    changeReason: null
+  }
+  const waiting = (overrides: Record<string, unknown> = {}) =>
+    row({ ...ON, riskAssessmentSubmission: SUBMISSION, ...overrides })
+  const submit = (changeReason?: string) =>
+    submitCompanyRiskAssessment('ra', 'c1', {
+      assessor: SAM,
+      expectedUpdatedAt: SAVED,
+      changeReason,
+      now: NOW
+    })
+  const approve = (approver = ALEX) =>
+    approveCompanyRiskAssessment('ra', 'c1', {
+      approver,
+      expectedUpdatedAt: SAVED,
+      now: NOW
+    })
+  const giveBack = (comment: string | null, by = ALEX) =>
+    returnCompanyRiskAssessment('ra', 'c1', {
+      comment,
+      by,
+      expectedUpdatedAt: SAVED,
+      now: NOW
+    })
+
+  it('stops one person completing it alone', async () => {
+    template.findFirst.mockResolvedValue(row(ON))
+    expect(await complete()).toEqual({ ok: false, reason: 'needs-approval' })
+    expect(template.update).not.toHaveBeenCalled()
+  })
+
+  it('records who sent it, without completing it', async () => {
+    template.findFirst.mockResolvedValue(row(ON))
+    expect(await submit()).toEqual({ ok: true, title: 'Ladders' })
+    const { where, data } = template.update.mock.calls[0][0]
+    expect(where.updatedAt).toEqual(new Date(SAVED))
+    expect(data).toEqual({
+      riskAssessmentSubmission: {
+        ...SUBMISSION,
+        submittedAt: NOW.toISOString()
+      },
+      riskAssessmentReturn: 'DbNull'
+    })
+  })
+
+  it('is only sent when it is ready and the company needs it', async () => {
+    template.findFirst.mockResolvedValue(
+      row({ ...ON, riskAssessment: { ...DRAFT, location: '' } })
+    )
+    expect(await submit()).toMatchObject({ reason: 'incomplete' })
+    template.findFirst.mockResolvedValue({ ...changedRow(), ...ON })
+    expect(await submit()).toMatchObject({ reason: 'missing-change-reason' })
+    template.findFirst.mockResolvedValue(row())
+    expect(await submit()).toMatchObject({ reason: 'approval-not-required' })
+    template.findFirst.mockResolvedValue(waiting())
+    expect(await submit()).toMatchObject({ reason: 'awaiting-approval' })
+    expect(template.update).not.toHaveBeenCalled()
+  })
+
+  it('cannot be edited, discarded or completed while it waits', async () => {
+    // Even if the company has since turned the setting off
+    template.findFirst.mockResolvedValue(
+      waiting({ ownerCompany: { requireSecondApproval: false } })
+    )
+    const locked = { ok: false, reason: 'awaiting-approval' }
+    const text = { title: 'T', content: DRAFT, questions: null }
+    expect(await saveCompanyRiskAssessment('ra', 'c1', text, SAVED)).toEqual(
+      locked
+    )
+    expect(
+      await discardCompanyRiskAssessmentChanges('ra', 'c1', SAVED)
+    ).toEqual(locked)
+    expect(await complete()).toEqual(locked)
+    expect(template.update).not.toHaveBeenCalled()
+  })
+
+  it('records both people when the second approves', async () => {
+    template.findFirst.mockResolvedValue(waiting())
+    expect(await approve()).toMatchObject({ ok: true, isNewVersion: false })
+    const { where, data } = template.update.mock.calls[0][0]
+    expect(where.updatedAt).toEqual(new Date(SAVED))
+    expect(data.riskAssessment.assessment).toEqual({
+      assessedById: 'u1',
+      assessedByName: 'Sam Lee',
+      assessedAt: SUBMISSION.submittedAt,
+      approvedById: 'u2',
+      approvedByName: 'Alex Roe',
+      approvedAt: NOW.toISOString()
+    })
+    expect(data.riskAssessment.reviewedByName).toBe('Alex Roe')
+    // Six months from the approval, not from when it was sent
+    expect(data.reviewDueAt.toISOString().slice(0, 10)).toBe('2027-07-15')
+    expect(data).toMatchObject({
+      riskAssessmentSubmission: 'DbNull',
+      reviewOwnerId: 'u1'
+    })
+  })
+
+  it('makes a new version with the reason the assessor gave', async () => {
+    template.findFirst.mockResolvedValue({
+      ...changedRow(),
+      ...ON,
+      riskAssessmentSubmission: { ...SUBMISSION, changeReason: 'New ladder' }
+    })
+    expect(await approve()).toMatchObject({ ok: true, isNewVersion: true })
+    expect(template.update.mock.calls[0][0].data.changeReason).toBe(
+      'New ladder'
+    )
+    expect(history.create.mock.calls[0][0].data.publishedBy).toBe('u2')
+  })
+
+  it('never lets someone approve their own, or one not sent', async () => {
+    template.findFirst.mockResolvedValue(waiting())
+    expect(await approve(SAM)).toEqual({ ok: false, reason: 'own-submission' })
+    template.findFirst.mockResolvedValue(row(ON))
+    expect(await approve()).toEqual({ ok: false, reason: 'not-submitted' })
+    expect(template.update).not.toHaveBeenCalled()
+  })
+
+  it('does not approve text that changed after it was read', async () => {
+    template.findFirst.mockResolvedValue(waiting())
+    template.update.mockRejectedValue({ code: 'P2025' })
+    expect(await approve()).toEqual({ ok: false, reason: 'conflict' })
+  })
+
+  it('goes back with a comment from anyone but the sender', async () => {
+    template.findFirst.mockResolvedValue(waiting())
+    expect(await giveBack(null)).toEqual({
+      ok: false,
+      reason: 'missing-comment'
+    })
+    expect(await giveBack('Add LPG')).toEqual({
+      ok: true,
+      title: 'Ladders',
+      submittedById: 'u1'
+    })
+    expect(template.update.mock.calls[0][0].data).toEqual({
+      riskAssessmentSubmission: 'DbNull',
+      riskAssessmentReturn: {
+        returnedByName: 'Alex Roe',
+        returnedAt: NOW.toISOString(),
+        comment: 'Add LPG'
+      }
+    })
+  })
+
+  it('lets the sender take it back without a comment', async () => {
+    template.findFirst.mockResolvedValue(waiting())
+    expect(await giveBack(null, SAM)).toMatchObject({ ok: true })
+    expect(template.update.mock.calls[0][0].data.riskAssessmentReturn).toBe(
+      'DbNull'
     )
   })
 })

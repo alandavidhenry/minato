@@ -29,6 +29,8 @@ interface CompleteDialogProps {
   readonly content: RiskAssessmentContent
   readonly assessorName: string
   readonly isNewVersion: boolean
+  /** Sends it to a second person in place of completing it */
+  readonly needsApproval?: boolean
   /** Resolves with what the server found missing, if anything */
   readonly onConfirm: (reason: string) => Promise<RiskCompletionIssue[] | void>
 }
@@ -39,6 +41,7 @@ export function CompleteDialog({
   content,
   assessorName,
   isNewVersion,
+  needsApproval = false,
   onConfirm
 }: CompleteDialogProps) {
   const [confirmed, setConfirmed] = useState(false)
@@ -85,10 +88,12 @@ export function CompleteDialog({
         onCloseAutoFocus={focusTarget}
       >
         <DialogHeader>
-          <DialogTitle>Complete risk assessment</DialogTitle>
+          <DialogTitle>
+            {needsApproval ? 'Send for approval' : 'Complete risk assessment'}
+          </DialogTitle>
           <DialogDescription>
             {issues.length > 0
-              ? 'Add these before you complete it.'
+              ? 'Add these first.'
               : `Assessor: ${assessorName}`}
           </DialogDescription>
         </DialogHeader>
@@ -142,7 +147,13 @@ export function CompleteDialog({
                   busy || !confirmed || (isNewVersion && !reason.trim())
                 }
               >
-                {busy ? 'Completing…' : 'Complete'}
+                {needsApproval
+                  ? busy
+                    ? 'Sending…'
+                    : 'Send for approval'
+                  : busy
+                    ? 'Completing…'
+                    : 'Complete'}
               </Button>
             </DialogFooter>
           </form>

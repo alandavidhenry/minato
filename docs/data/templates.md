@@ -21,12 +21,20 @@
 
 - Started as a copy of an approved library RA (`companyCopyContent`, `src/lib/risk-assessment-copy.ts`: unrated, empty notes, `copiedFromId` set), as a blank draft, or by AI ([ADR-017](../decisions/017-library-matching-before-fine-tuning.md)).
 - Library search: `src/lib/risk-assessment-library.ts`, PostgreSQL full-text index `DocumentTemplate_ra_search_idx`.
-- AI drafting: `src/lib/risk-assessment-draft.ts`. Ratings are always blank. Use is counted in `AiGeneration`.
+- AI drafting: `src/lib/risk-assessment-generation.ts`. One model drafts (`risk-assessment-draft.ts`), then a second checks (`risk-assessment-review.ts`). Ratings are always blank. Use is counted in `AiGeneration`.
+  - The check adds hazards the draft missed and lists points to check. It never rewrites the draft. Both show in the editor until the RA is completed.
+  - If the check fails, the draft is kept and the editor says it was not checked.
 - Lifecycle (`src/lib/company-risk-assessments.ts`): `draft` → `completed` → `changed`.
   - Edits after completion go to `riskAssessmentDraft`. Workers keep signing the completed version until the changes are completed or discarded.
   - Completing needs `ra:approve` and no `getCompletionIssues` (at least one hazard, both ratings on each, company name, location, and a review period or future review date).
   - It records the assessor and date. Completing changes needs a reason, raises `version` and writes a history row.
   - Saves and completion send `updatedAt`, so nobody overwrites a colleague (409).
+- Second approval (`CustomerCompany.requireSecondApproval`, off by default): a Customer Admin turns it on from the risk assessments page. It needs two people who can approve (`src/lib/second-approval.ts`).
+  - "Send for approval" replaces "Complete". Anyone with `ra:edit` can send. It passes the same checks, then sets `riskAssessmentSubmission`, which locks the text.
+  - A different person with `ra:approve` approves it, which completes it, or sends it back with a comment (`riskAssessmentReturn`). The sender can take it back. Approvers and the sender get emails.
+  - The sender is the assessor. The approver is stored on `assessment` and prints as "Reviewed By". The review period runs from the approval.
+  - Owner admins in a workspace can neither send nor approve.
+  - "Reviewed, no changes" still takes one person.
 - Only completed RAs can be assigned (`getAssignmentBlock`). Library RAs cannot be assigned.
 - Edits use the pure helpers in `src/lib/risk-assessment-edit.ts`. A rating is saved only when both likelihood and severity are chosen.
 
@@ -62,4 +70,4 @@
 - Creating a library template requires `reviewerIds`. Publishing a new library version queues a request and returns 202. Assignment to a pending template returns 409.
 - `POST /api/admin/templates/[id]/approve` publishes via `publishNewTemplateVersion`, creates the new-version assignments and sends notifications.
 - `src/lib/template-approvals.ts`: `approveTemplateChange` claims the request before publishing, so two reviewers cannot both apply it. It releases the claim if publishing fails.
-- Company templates and risk assessments are not gated.
+- Company templates and risk assessments are not gated by this. Risk assessments have their own [second approval](#company-risk-assessments).

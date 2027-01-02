@@ -3,7 +3,7 @@
 // style. It never rates a risk: a person does that, and completes the RA.
 import type { RiskAssessmentContent, RiskHazard } from '@/types/risk-assessment'
 
-import { getRiskAssessmentDeployment, requestJson } from './ai-foundry'
+import { requestJson } from './ai-client'
 import { BRIEF_LIMITS, type DraftBrief } from './risk-assessment-brief'
 import {
   findSimilarRiskAssessments,
@@ -32,7 +32,7 @@ const DEFAULT_REVIEW_PERIOD_MONTHS = 12
 const SYSTEM = `You help UK health and safety consultants draft workplace risk assessments. A competent person reviews, rates and signs off every draft.
 
 Rules:
-- Cover the hazards that are reasonably foreseeable for the described activity, the most serious first. Include every hazard the user lists. Do not pad with hazards that do not apply.
+- Cover the hazards that are reasonably foreseeable for the described activity, the most serious first. Include every hazard the user lists, and the hazards of each item of equipment and each substance they name. Do not pad with hazards that do not apply.
 - "existingControls": the usual control measures for this hazard, following the hierarchy of control (eliminate, substitute, engineering, procedures, PPE last). Write them as measures to check, not as facts about this site. If the user says a control is in place, use their wording.
 - "furtherActions": specific extra steps worth considering, or an empty string.
 - "personsAtRisk": groups of people, never names.
@@ -44,6 +44,35 @@ Rules:
 Respond with ONLY a JSON object:
 {"title": string, "processOrActivity": string, "notices": string[], "hazards": [{"hazard": string, "personsAtRisk": string, "existingControls": string, "furtherActions": string}]}
 "notices" holds at most ${MAX_NOTICES} short warnings that must be seen before work starts, or none.`
+
+const TEXT = { type: 'string' }
+const HAZARD_FIELDS = {
+  hazard: TEXT,
+  personsAtRisk: TEXT,
+  existingControls: TEXT,
+  furtherActions: TEXT
+}
+// The same shape as the prompt asks for. It has no rating for a model to fill.
+export const HAZARD_SCHEMA = {
+  type: 'object',
+  properties: HAZARD_FIELDS,
+  required: Object.keys(HAZARD_FIELDS)
+}
+const DRAFT_SCHEMA = {
+  type: 'object',
+  properties: {
+    title: TEXT,
+    processOrActivity: TEXT,
+    notices: { type: 'array', items: TEXT, maxItems: MAX_NOTICES },
+    hazards: {
+      type: 'array',
+      minItems: 1,
+      maxItems: MAX_HAZARDS,
+      items: HAZARD_SCHEMA
+    }
+  },
+  required: ['title', 'processOrActivity', 'notices', 'hazards']
+}
 
 /** The checked brief, or null when it is not usable */
 export function parseBrief(value: unknown): DraftBrief | null {
@@ -60,19 +89,36 @@ export function parseBrief(value: unknown): DraftBrief | null {
   return brief.activity ? brief : null
 }
 
+// Library text often points to another assessment, such as "See RA045". Models
+// copy that in place of the controls, so they are not shown those sentences.
+function withoutReferences(value: string): string {
+  const sentences = value.match(/[^.\n]+\.*|\n/g) ?? []
+  return sentences
+    .filter((sentence) => !/\bRA\s?\d{2,}/.test(sentence))
+    .join('')
+    .trim()
+}
+
 function exampleText({ title, content }: LibraryMatch): string {
-  const hazards = content.hazards.map(
-    (hazard) =>
-      `- Hazard: ${hazard.hazard}\n  Persons at risk: ${hazard.personsAtRisk}\n  Existing controls: ${hazard.existingControls}\n  Further actions: ${hazard.furtherActions}`
-  )
+  const hazards = content.hazards
+    .map((hazard) => ({
+      ...hazard,
+      existingControls: withoutReferences(hazard.existingControls),
+      furtherActions: withoutReferences(hazard.furtherActions)
+    }))
+    .filter((hazard) => hazard.existingControls !== '')
+    .map(
+      (hazard) =>
+        `- Hazard: ${hazard.hazard}\n  Persons at risk: ${hazard.personsAtRisk}\n  Existing controls: ${hazard.existingControls}\n  Further actions: ${hazard.furtherActions}`
+    )
   return `Title: ${title}\nActivity: ${content.processOrActivity}\n${hazards.join('\n')}`.slice(
     0,
     MAX_EXAMPLE_CHARS
   )
 }
 
-function buildPrompt(brief: DraftBrief, examples: LibraryMatch[]): string {
-  const parts = [
+export function describeBrief(brief: DraftBrief): string {
+  return [
     `<activity>\n${brief.activity}\n</activity>`,
     brief.location && `<location>\n${brief.location}\n</location>`,
     brief.peopleAtRisk &&
@@ -80,15 +126,23 @@ function buildPrompt(brief: DraftBrief, examples: LibraryMatch[]): string {
     brief.equipment &&
       `<equipment_and_substances>\n${brief.equipment}\n</equipment_and_substances>`,
     brief.knownHazards &&
-      `<known_hazards_and_controls>\n${brief.knownHazards}\n</known_hazards_and_controls>`,
+      `<known_hazards_and_controls>\n${brief.knownHazards}\n</known_hazards_and_controls>`
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+}
+
+function buildPrompt(brief: DraftBrief, examples: LibraryMatch[]): string {
+  return [
+    'Draft a risk assessment for this activity.',
+    describeBrief(brief),
     ...examples.map(
       (example) => `<example>\n${exampleText(example)}\n</example>`
     )
-  ]
-  return `Draft a risk assessment for this activity.\n\n${parts.filter(Boolean).join('\n\n')}`
+  ].join('\n\n')
 }
 
-function text(value: unknown, limit = MAX_TEXT): string {
+export function text(value: unknown, limit = MAX_TEXT): string {
   // Some models return a list where text was asked for
   const joined = Array.isArray(value)
     ? value.filter((item) => typeof item === 'string').join('\n')
@@ -96,7 +150,7 @@ function text(value: unknown, limit = MAX_TEXT): string {
   return typeof joined === 'string' ? joined.trim().slice(0, limit) : ''
 }
 
-function toHazards(value: unknown): RiskHazard[] {
+export function toHazards(value: unknown): RiskHazard[] {
   if (!Array.isArray(value)) return []
   return value
     .map((item) => {
@@ -118,18 +172,21 @@ function toHazards(value: unknown): RiskHazard[] {
 
 export async function draftRiskAssessment(
   brief: DraftBrief,
-  company: { id: string; name: string }
+  company: { id: string; name: string } | null,
+  model?: string
 ): Promise<DraftResult> {
   const examples = await findSimilarRiskAssessments(
     `${brief.activity} ${brief.equipment} ${brief.knownHazards}`,
-    company.id
+    company?.id ?? null
   )
 
   const { data, ...usage } = await requestJson({
     task: 'Risk assessment drafting',
-    deployment: getRiskAssessmentDeployment(),
+    kind: 'ra-draft',
+    model,
     system: SYSTEM,
     user: buildPrompt(brief, examples),
+    schema: DRAFT_SCHEMA,
     maxOutputTokens: MAX_OUTPUT_TOKENS
   })
 
@@ -152,7 +209,7 @@ export async function draftRiskAssessment(
         .slice(0, MAX_NOTICES),
       notes: '',
       hazards,
-      companyName: company.name,
+      companyName: company?.name ?? null,
       division: null,
       location: brief.location || null,
       reviewPeriodMonths: DEFAULT_REVIEW_PERIOD_MONTHS,

@@ -172,15 +172,16 @@ model ActivityLog {
 
 // A customer of Minato, and the tenant boundary (ADR-016).
 model CustomerCompany {
-  id                 String   @id @default(cuid())
-  name               String
-  tenantId           String?
-  folderPath         String?  @unique // blob storage folder; the customer's file library is confined to it
-  status             String   @default("active") // 'active' | 'suspended'; suspended companies cannot sign in or use the kiosk
-  plan               String   @default("full") // 'trial' | 'full'; limits in src/lib/entitlements.ts
-  termsAcceptedAt    DateTime? // when the self-serve sign-up accepted the terms
-  reviewPeriodMonths Int? // company's own default review period for its self-serve templates; null = inherit the tenant default
-  createdAt          DateTime @default(now())
+  id                    String    @id @default(cuid())
+  name                  String
+  tenantId              String?
+  folderPath            String?   @unique // blob storage folder; the customer's file library is confined to it
+  status                String    @default("active") // 'active' | 'suspended'; suspended companies cannot sign in or use the kiosk
+  plan                  String    @default("full") // 'trial' | 'full'; limits in src/lib/entitlements.ts
+  termsAcceptedAt       DateTime? // when the self-serve sign-up accepted the terms
+  reviewPeriodMonths    Int? // company's own default review period for its self-serve templates; null = inherit the tenant default
+  requireSecondApproval Boolean   @default(false) // a second person must approve each risk assessment before workers can sign it
+  createdAt             DateTime  @default(now())
 
   tenant         Tenant?            @relation(fields: [tenantId], references: [id])
   users          User[]
@@ -249,6 +250,8 @@ model DocumentTemplate {
   riskAssessment            Json? // RiskAssessmentContent (src/types/risk-assessment.ts); risk-assessment templates only (ADR-015)
   copiedFromId              String? // library risk assessment this company copy was made from
   riskAssessmentDraft       Json? // changes to a completed company RA, not yet completed: {title, content, questions}; workers keep signing riskAssessment until then
+  riskAssessmentSubmission  Json? // RiskAssessmentSubmission: sent for a second person's approval, and locked until they decide
+  riskAssessmentReturn      Json? // RiskAssessmentReturn: why it was last sent back; cleared when it is sent again
   reviewDueAt               DateTime? // next scheduled review (default 12 months after publish); reset by publishing a version or "Reviewed - no changes"
   reviewPeriodMonths        Int       @default(12) // months between reviews; used to set reviewDueAt on create/publish/review
   reviewOwnerId             String? // userId of the admin responsible for the review; receives the 30/7/0-day reminder emails

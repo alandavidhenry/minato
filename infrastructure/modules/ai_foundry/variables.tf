@@ -24,36 +24,76 @@ variable "sku_name" {
   default     = "S0"
 }
 
-variable "model_name" {
-  description = "Catalog model name to deploy, e.g. gpt-5.4-nano (confirm the exact id in the Azure AI Foundry model catalog before applying)"
-  type        = string
-}
-
-variable "model_version" {
-  description = "Model version string as shown on the catalog's model card"
-  type        = string
-}
-
-variable "risk_assessment_model" {
-  description = "Model for drafting risk assessments, or null to use the question model. One draft can use about 20,000 tokens, so capacity (thousands of tokens per minute) must be well above that"
-  type = object({
-    name     = string
+variable "models" {
+  description = "Models to deploy, keyed by exact catalogue name. capacity is a limit in thousands of tokens per minute, not a charge"
+  type = map(object({
+    format   = string
     version  = string
     capacity = number
+  }))
+  nullable = false
+}
+
+variable "question_model" {
+  description = "Key in models that suggests comprehension questions"
+  type        = string
+  nullable    = false
+
+  validation {
+    condition     = contains(keys(var.models), var.question_model)
+    error_message = "question_model must be one of the keys in models."
+  }
+}
+
+variable "draft_model" {
+  description = "Key in models that drafts risk assessments, or null for the question model"
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.draft_model == null || contains(keys(var.models), coalesce(var.draft_model, "-"))
+    error_message = "draft_model must be one of the keys in models."
+  }
+}
+
+variable "review_model" {
+  description = "Key in models that checks each draft, or null for the drafting model"
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.review_model == null || contains(keys(var.models), coalesce(var.review_model, "-"))
+    error_message = "review_model must be one of the keys in models."
+  }
+}
+
+variable "claude_organisation" {
+  description = "The organisation accepting Anthropic's terms: legal name, two-letter country code and industry. Needed for any Claude model"
+  type = object({
+    name         = string
+    country_code = string
+    industry     = string
   })
   default = null
+
+  validation {
+    condition     = var.claude_organisation != null || alltrue([for model in values(var.models) : model.format != "Anthropic"])
+    error_message = "Claude models need claude_organisation, because Azure uses it to accept Anthropic's terms."
+  }
+
+  validation {
+    condition = var.claude_organisation == null || contains(
+      ["technology", "finance", "healthcare", "education", "retail", "manufacturing", "government", "media", "other"],
+      try(var.claude_organisation.industry, "")
+    )
+    error_message = "industry must be technology, finance, healthcare, education, retail, manufacturing, government, media or other."
+  }
 }
 
 variable "model_deployment_sku_name" {
   description = "Deployment SKU — GlobalStandard is the cheapest serverless pay-per-token option with no reserved capacity; DataZoneStandard/Standard pin to a specific region/data zone instead"
   type        = string
   default     = "GlobalStandard"
-}
-
-variable "model_capacity" {
-  description = "Deployment capacity in units of 1,000 tokens-per-minute. Only meaningful for pinned regional SKUs (rate-limits burst throughput) - keep low since this workload is low-volume (template publish only)"
-  type        = number
-  default     = 1
 }
 
 variable "model_version_upgrade_option" {

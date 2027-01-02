@@ -77,16 +77,22 @@ variable "signup_enabled" {
 }
 
 variable "ai_foundry" {
-  description = "AI Foundry account + model deployment configuration (comprehension question generation)"
+  description = "AI Foundry account and its model deployments. location defaults to the main one. See docs/infrastructure/provisioning.md"
   type = object({
-    model_name                = string
-    model_version             = string
+    location                  = optional(string)
     model_deployment_sku_name = optional(string, "GlobalStandard")
-    model_capacity            = optional(number, 1)
-    risk_assessment_model = optional(object({
-      name     = string
+    question_model            = string
+    draft_model               = optional(string)
+    review_model              = optional(string)
+    models = map(object({
+      format   = string
       version  = string
-      capacity = optional(number, 50)
+      capacity = number
+    }))
+    claude_organisation = optional(object({
+      name         = string
+      country_code = string
+      industry     = string
     }))
   })
 }

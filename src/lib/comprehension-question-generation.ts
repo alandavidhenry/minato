@@ -1,13 +1,12 @@
 // src/lib/comprehension-question-generation.ts
-// Calls the Azure AI Foundry model deployment (see
-// infrastructure/modules/ai_foundry/) to draft candidate comprehension
+// Asks the AI model (ai-client.ts) to draft candidate comprehension
 // questions from a template's source text. Generated questions are never
 // persisted directly - the caller returns them to the admin as suggestions,
 // which are only saved once the admin reviews/edits and clicks Save/Publish
 // through the existing template-editing flow (human-review gate).
 import type { ComprehensionQuestion } from '@/types/comprehension-question'
 
-import { requestJson } from './ai-foundry'
+import { requestJson } from './ai-client'
 import {
   failAiGeneration,
   finishAiGeneration,
@@ -15,6 +14,30 @@ import {
 } from './ai-usage'
 
 const DEFAULT_QUESTION_COUNT = 3
+
+const QUESTIONS_SCHEMA = {
+  type: 'object',
+  properties: {
+    questions: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          question: { type: 'string' },
+          options: {
+            type: 'array',
+            items: { type: 'string' },
+            minItems: 4,
+            maxItems: 4
+          },
+          answer: { type: 'string' }
+        },
+        required: ['question', 'options', 'answer']
+      }
+    }
+  },
+  required: ['questions']
+}
 
 interface RawGeneratedQuestion {
   question?: unknown
@@ -63,11 +86,11 @@ function buildPrompt(sourceText: string, count: number): string {
 async function requestQuestions(sourceText: string, count: number) {
   const { data, ...usage } = await requestJson({
     task: 'Comprehension question generation',
-    deployment: process.env.AI_FOUNDRY_DEPLOYMENT_NAME,
+    kind: 'questions',
     system:
       'You write concise, accurate multiple-choice comprehension questions for health & safety documents.',
     user: buildPrompt(sourceText, count),
-    temperature: 0.3
+    schema: QUESTIONS_SCHEMA
   })
   const parsed = (data ?? {}) as { questions?: RawGeneratedQuestion[] }
 

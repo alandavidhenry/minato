@@ -92,11 +92,12 @@ export async function searchRiskAssessmentLibrary({
 
 /**
  * The assessments most like a described activity, best first: from the library
- * and this company's own completed ones. Never another company's.
+ * and this company's own completed ones. Never another company's. Without a
+ * company, only the library.
  */
 export async function findSimilarRiskAssessments(
   description: string,
-  companyId: string,
+  companyId: string | null,
   limit = 5
 ): Promise<LibraryMatch[]> {
   const search = toSimilarityQuery(description)

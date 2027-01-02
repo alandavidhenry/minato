@@ -47,14 +47,20 @@ Product plan: [roadmap](./roadmap/core-gaps.md). Past decisions: [ADRs](./decisi
   - Drafts save on a button, not autosave.
   - No delete button for risk assessments in the UI. The DELETE API exists.
 - **Control bank (plan 1.2 and 1.6):** the `ControlSuggestion` table is not built. Control suggestions while typing, and the 14 controls from archived RAs, wait for it.
-- **AI drafting:** quality is untested with a real model. It needs the Foundry keys, the model capacity in [provisioning](./infrastructure/provisioning.md#ai-and-sign-up-settings), and about 10 drafts reviewed by Simon.
+- **AI drafting:** works locally with Ollama (`qwen2.5:7b`), which is for development only. A second model checks each draft. With the local model it catches some gaps and misses others, and many of its points are minor. One suggested question had a doubtful answer.
+  - No Foundry model has been called yet. The code for them, Claude included, is tested against mocks only. First check that each accepts JSON mode and `max_completion_tokens`.
+  - Next: apply the Terraform for Development, then have Simon review about 10 drafts from the AI test page and choose `draft_model` and `review_model`.
+  - Terraform has the models but has not been applied. GLM still needs a subscription sign-up, and applying fails without it. See [Foundry models](./infrastructure/provisioning.md#foundry-models).
+  - Both DeepSeek models are at the subscription's quota of 20,000 tokens a minute, which may be too low for one draft.
+  - Model prices, scores and retirement dates in `src/lib/ai-models.ts` are typed in by hand. Muse Ember's price is from third parties.
+- **Second approval:** "Reviewed, no changes" still takes one person. The notification bell does not show assessments waiting for approval. The Playwright suite does not cover it.
 
 ## Sign-up, plans and billing
 
 - **Stripe billing:** not built. An owner admin sets each company's plan by hand on the company page. Limits are in `src/lib/entitlements.ts`.
 - **Self-serve sign-up:** off unless `SIGNUP_ENABLED` is `true`. `/terms` is a draft with `[to be added]` gaps. `/privacy` is updated. Both need review by someone qualified before sign-up is turned on. See [operations](./infrastructure/operations.md#turning-on-sign-up).
 - **Onboarding wizard and seeded starter library** for new companies: not built.
-- **Terraform:** `ai_foundry.risk_assessment_model` and `signup_enabled` are in code. Terraform has not been applied for them.
+- **Terraform:** `ai_foundry.models` and `signup_enabled` are in code. Terraform has not been applied for them.
 - **Reminders and sign-up clean-up:** the schedule in `.github/workflows/reminders.yml` is commented out, so neither runs until it is enabled. See [deployment](./infrastructure/deployment.md#reminders-workflow).
 
 ## Users and access

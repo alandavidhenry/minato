@@ -3,10 +3,17 @@
 // Until it is first completed, the stored content is the draft. Once completed,
 // that content is what workers read and sign, so later edits are kept apart in
 // riskAssessmentDraft until someone completes them as a new version.
+//
+// A company may require a second approval. Its assessor then submits the text
+// in place of completing it, which locks it. A different person approves it,
+// which completes it, or sends it back.
 import type { DocumentTemplate, Prisma } from '@/generated/prisma/client'
 import type { ComprehensionQuestion } from '@/types/comprehension-question'
 import type {
   RiskAssessmentContent,
+  RiskAssessmentRecord,
+  RiskAssessmentReturn,
+  RiskAssessmentSubmission,
   RiskCompletionIssue
 } from '@/types/risk-assessment'
 
@@ -34,6 +41,12 @@ export interface CompanyRiskAssessment {
   /** What the editor opens: the latest text, completed or not */
   latest: RiskAssessmentText
   reviewDueAt: string | null
+  /** The company requires a second person to approve it */
+  needsApproval: boolean
+  /** Set while it waits for approval. It cannot be edited until then. */
+  submission: RiskAssessmentSubmission | null
+  /** Why it was last sent back, until it is submitted again */
+  sentBack: RiskAssessmentReturn | null
   /** Send back when saving or completing, so nobody overwrites a colleague */
   updatedAt: string
 }
@@ -45,6 +58,7 @@ export interface CompanyRiskAssessmentSummary {
   hazardCount: number
   version: number
   status: RiskAssessmentStatus
+  awaitingApproval: boolean
   assessedByName: string | null
   reviewDueAt: string | null
   updatedAt: string
@@ -52,13 +66,49 @@ export interface CompanyRiskAssessmentSummary {
 
 export type SaveResult =
   | { ok: true; updatedAt: string }
-  | { ok: false; reason: 'not-found' | 'conflict' }
+  | { ok: false; reason: 'not-found' | 'conflict' | 'awaiting-approval' }
+
+/** Why the text cannot be completed or submitted as it stands */
+type NotReady =
+  | {
+      ok: false
+      reason:
+        | 'not-found'
+        | 'conflict'
+        | 'no-changes'
+        | 'missing-change-reason'
+        | 'awaiting-approval'
+    }
+  | { ok: false; reason: 'incomplete'; issues: RiskCompletionIssue[] }
+
+interface Completed {
+  ok: true
+  title: string
+  version: number
+  isNewVersion: boolean
+}
 
 export type CompleteResult =
-  | { ok: true; title: string; version: number; isNewVersion: boolean }
-  | { ok: false; reason: 'not-found' | 'conflict' | 'no-changes' }
-  | { ok: false; reason: 'missing-change-reason' }
-  | { ok: false; reason: 'incomplete'; issues: RiskCompletionIssue[] }
+  Completed | NotReady | { ok: false; reason: 'needs-approval' }
+
+export type SubmitResult =
+  | { ok: true; title: string }
+  | NotReady
+  | { ok: false; reason: 'approval-not-required' }
+
+export type ApproveResult =
+  | Completed
+  | NotReady
+  | { ok: false; reason: 'not-submitted' | 'own-submission' }
+
+interface Person {
+  id: string
+  name: string
+}
+
+type OwnTemplate = DocumentTemplate & {
+  ownerCompany?: { requireSecondApproval: boolean } | null
+}
 
 const OWN = (companyId: string) => ({
   ownerCompanyId: companyId,
@@ -77,9 +127,7 @@ function liveText(template: DocumentTemplate): RiskAssessmentText {
   }
 }
 
-function toCompanyRiskAssessment(
-  template: DocumentTemplate
-): CompanyRiskAssessment {
+function toCompanyRiskAssessment(template: OwnTemplate): CompanyRiskAssessment {
   const live = liveText(template)
   const pending =
     template.riskAssessmentDraft as unknown as RiskAssessmentText | null
@@ -94,6 +142,11 @@ function toCompanyRiskAssessment(
     reviewDueAt: isCompleted
       ? (template.reviewDueAt?.toISOString() ?? null)
       : null,
+    needsApproval: template.ownerCompany?.requireSecondApproval ?? false,
+    submission:
+      template.riskAssessmentSubmission as unknown as RiskAssessmentSubmission | null,
+    sentBack:
+      template.riskAssessmentReturn as unknown as RiskAssessmentReturn | null,
     updatedAt: template.updatedAt.toISOString()
   }
 }
@@ -101,9 +154,10 @@ function toCompanyRiskAssessment(
 async function findOwn(
   id: string,
   companyId: string
-): Promise<DocumentTemplate | null> {
+): Promise<OwnTemplate | null> {
   const template = await prisma.documentTemplate.findFirst({
-    where: { id, ...OWN(companyId) }
+    where: { id, ...OWN(companyId) },
+    include: { ownerCompany: { select: { requireSecondApproval: true } } }
   })
   return template?.riskAssessment ? template : null
 }
@@ -134,6 +188,7 @@ export async function listCompanyRiskAssessments(
         hazardCount: latest.content.hazards.length,
         version: ra.version,
         status: ra.status,
+        awaitingApproval: ra.submission !== null,
         assessedByName: completed?.content.assessment?.assessedByName ?? null,
         reviewDueAt: ra.reviewDueAt,
         updatedAt: ra.updatedAt
@@ -157,10 +212,11 @@ export async function saveCompanyRiskAssessment(
 ): Promise<SaveResult> {
   const template = await findOwn(id, companyId)
   if (!template) return { ok: false, reason: 'not-found' }
-  const { status } = toCompanyRiskAssessment(template)
+  const { status, submission } = toCompanyRiskAssessment(template)
+  if (submission) return { ok: false, reason: 'awaiting-approval' }
 
-  // Only completing sets the assessor and date, whatever the client sends
-  const content = { ...text.content, assessment: null }
+  // Only completing sets these names and dates, whatever the client sends
+  const content = { ...text.content, assessment: null, reviewedByName: null }
   const data =
     status === 'draft'
       ? {
@@ -179,8 +235,14 @@ export async function discardCompanyRiskAssessmentChanges(
   companyId: string,
   expectedUpdatedAt: string
 ): Promise<SaveResult> {
+  const template = await findOwn(id, companyId)
+  if (!template) return { ok: false, reason: 'not-found' }
+  if (template.riskAssessmentSubmission) {
+    return { ok: false, reason: 'awaiting-approval' }
+  }
   return update(id, companyId, expectedUpdatedAt, {
-    riskAssessmentDraft: toJsonValue(null)
+    riskAssessmentDraft: toJsonValue(null),
+    riskAssessmentReturn: toJsonValue(null)
   })
 }
 
@@ -203,48 +265,50 @@ async function update(
   }
 }
 
-/**
- * Makes the latest text the one workers sign, with this person as the assessor
- * and today as the date. The first completion keeps version 1. Later ones
- * archive the old version and need a reason.
- */
-export async function completeCompanyRiskAssessment(
-  id: string,
-  companyId: string,
-  {
-    assessor,
-    ownsReview,
-    expectedUpdatedAt,
-    changeReason,
-    now = new Date()
-  }: {
-    assessor: { id: string; name: string }
-    /** False for owner admins, who are not members of the company */
-    ownsReview: boolean
-    expectedUpdatedAt: string
-    changeReason?: string
-    now?: Date
-  }
-): Promise<CompleteResult> {
-  const template = await findOwn(id, companyId)
-  if (!template) return { ok: false, reason: 'not-found' }
-  const { status, latest } = toCompanyRiskAssessment(template)
-  if (status === 'completed') return { ok: false, reason: 'no-changes' }
-
-  const isNewVersion = status === 'changed'
-  if (isNewVersion && !changeReason?.trim()) {
+/** Checks that the latest text is ready to be completed, by whatever route */
+function checkReady(
+  ra: CompanyRiskAssessment,
+  changeReason: string | null | undefined,
+  now: Date
+): NotReady | null {
+  if (ra.status === 'completed') return { ok: false, reason: 'no-changes' }
+  if (ra.status === 'changed' && !changeReason?.trim()) {
     return { ok: false, reason: 'missing-change-reason' }
   }
-  const issues = getCompletionIssues(latest.content, now)
-  if (issues.length > 0) return { ok: false, reason: 'incomplete', issues }
+  const issues = getCompletionIssues(ra.latest.content, now)
+  return issues.length > 0 ? { ok: false, reason: 'incomplete', issues } : null
+}
 
+/**
+ * Makes the latest text the one workers sign. The first completion keeps
+ * version 1. Later ones archive the old version and need a reason.
+ */
+async function publish(
+  template: OwnTemplate,
+  companyId: string,
+  {
+    assessment,
+    reviewOwnerId,
+    expectedUpdatedAt,
+    changeReason,
+    publishedBy,
+    now
+  }: {
+    assessment: RiskAssessmentRecord
+    reviewOwnerId: string | null
+    expectedUpdatedAt: string
+    changeReason?: string | null
+    publishedBy: string
+    now: Date
+  }
+): Promise<Completed | NotReady> {
+  const { id } = template
+  const { status, latest } = toCompanyRiskAssessment(template)
+  const isNewVersion = status === 'changed'
   const content: RiskAssessmentContent = {
     ...latest.content,
-    assessment: {
-      assessedById: assessor.id,
-      assessedByName: assessor.name,
-      assessedAt: now.toISOString()
-    }
+    assessment,
+    reviewedByName: assessment.approvedByName ?? null
   }
 
   const complete = prisma.documentTemplate.update({
@@ -255,13 +319,15 @@ export async function completeCompanyRiskAssessment(
       questions: toJsonValue(latest.questions),
       riskAssessment: toJsonValue(content),
       riskAssessmentDraft: toJsonValue(null),
+      riskAssessmentSubmission: toJsonValue(null),
+      riskAssessmentReturn: toJsonValue(null),
       reviewDueAt: reviewDueDate(content),
       lastReviewedAt: now,
       lastReviewReminderAt: null,
       ...(content.reviewPeriodMonths && {
         reviewPeriodMonths: content.reviewPeriodMonths
       }),
-      ...(ownsReview && { reviewOwnerId: assessor.id }),
+      ...(reviewOwnerId && { reviewOwnerId }),
       ...(isNewVersion && {
         version: { increment: 1 },
         changeReason: changeReason!.trim()
@@ -280,7 +346,7 @@ export async function completeCompanyRiskAssessment(
             version: template.version,
             changeReason: template.changeReason,
             snapshot: buildTemplateSnapshot(template) as Prisma.InputJsonValue,
-            publishedBy: assessor.id
+            publishedBy
           }
         })
       ])
@@ -296,6 +362,176 @@ export async function completeCompanyRiskAssessment(
   } catch (error) {
     if (isRecordNotFound(error)) return { ok: false, reason: 'conflict' }
     throw error
+  }
+}
+
+/**
+ * One person completes it, as the assessor, with today as the date. Refused
+ * when the company requires a second approval.
+ */
+export async function completeCompanyRiskAssessment(
+  id: string,
+  companyId: string,
+  {
+    assessor,
+    ownsReview,
+    expectedUpdatedAt,
+    changeReason,
+    now = new Date()
+  }: {
+    assessor: Person
+    /** False for owner admins, who are not members of the company */
+    ownsReview: boolean
+    expectedUpdatedAt: string
+    changeReason?: string
+    now?: Date
+  }
+): Promise<CompleteResult> {
+  const template = await findOwn(id, companyId)
+  if (!template) return { ok: false, reason: 'not-found' }
+  const ra = toCompanyRiskAssessment(template)
+  if (ra.submission) return { ok: false, reason: 'awaiting-approval' }
+  if (ra.needsApproval) return { ok: false, reason: 'needs-approval' }
+  const notReady = checkReady(ra, changeReason, now)
+  if (notReady) return notReady
+
+  return publish(template, companyId, {
+    assessment: {
+      assessedById: assessor.id,
+      assessedByName: assessor.name,
+      assessedAt: now.toISOString()
+    },
+    reviewOwnerId: ownsReview ? assessor.id : null,
+    expectedUpdatedAt,
+    changeReason,
+    publishedBy: assessor.id,
+    now
+  })
+}
+
+/** The assessor sends the latest text to a second person, and locks it */
+export async function submitCompanyRiskAssessment(
+  id: string,
+  companyId: string,
+  {
+    assessor,
+    expectedUpdatedAt,
+    changeReason,
+    now = new Date()
+  }: {
+    assessor: Person
+    expectedUpdatedAt: string
+    changeReason?: string
+    now?: Date
+  }
+): Promise<SubmitResult> {
+  const template = await findOwn(id, companyId)
+  if (!template) return { ok: false, reason: 'not-found' }
+  const ra = toCompanyRiskAssessment(template)
+  if (ra.submission) return { ok: false, reason: 'awaiting-approval' }
+  if (!ra.needsApproval) return { ok: false, reason: 'approval-not-required' }
+  const notReady = checkReady(ra, changeReason, now)
+  if (notReady) return notReady
+
+  const submission: RiskAssessmentSubmission = {
+    submittedById: assessor.id,
+    submittedByName: assessor.name,
+    submittedAt: now.toISOString(),
+    changeReason: changeReason?.trim() || null
+  }
+  const saved = await update(id, companyId, expectedUpdatedAt, {
+    riskAssessmentSubmission: toJsonValue(submission),
+    riskAssessmentReturn: toJsonValue(null)
+  })
+  return saved.ok ? { ok: true, title: ra.latest.title } : saved
+}
+
+/**
+ * A second person approves exactly the text that was submitted. It is then
+ * complete, with the submitter as the assessor.
+ */
+export async function approveCompanyRiskAssessment(
+  id: string,
+  companyId: string,
+  {
+    approver,
+    expectedUpdatedAt,
+    now = new Date()
+  }: { approver: Person; expectedUpdatedAt: string; now?: Date }
+): Promise<ApproveResult> {
+  const template = await findOwn(id, companyId)
+  if (!template) return { ok: false, reason: 'not-found' }
+  const ra = toCompanyRiskAssessment(template)
+  const { submission } = ra
+  if (!submission) return { ok: false, reason: 'not-submitted' }
+  if (submission.submittedById === approver.id) {
+    return { ok: false, reason: 'own-submission' }
+  }
+  const notReady = checkReady(ra, submission.changeReason, now)
+  if (notReady) return notReady
+
+  return publish(template, companyId, {
+    assessment: {
+      assessedById: submission.submittedById,
+      assessedByName: submission.submittedByName,
+      assessedAt: submission.submittedAt,
+      approvedById: approver.id,
+      approvedByName: approver.name,
+      approvedAt: now.toISOString()
+    },
+    reviewOwnerId: submission.submittedById,
+    expectedUpdatedAt,
+    changeReason: submission.changeReason,
+    publishedBy: approver.id,
+    now
+  })
+}
+
+/**
+ * Unlocks submitted text for editing. An approver gives a comment. The
+ * submitter takes their own back without one.
+ */
+export async function returnCompanyRiskAssessment(
+  id: string,
+  companyId: string,
+  {
+    comment,
+    by,
+    expectedUpdatedAt,
+    now = new Date()
+  }: {
+    comment: string | null
+    by: Person
+    expectedUpdatedAt: string
+    now?: Date
+  }
+): Promise<
+  | { ok: true; title: string; submittedById: string }
+  | {
+      ok: false
+      reason: 'not-found' | 'conflict' | 'not-submitted' | 'missing-comment'
+    }
+> {
+  const template = await findOwn(id, companyId)
+  if (!template) return { ok: false, reason: 'not-found' }
+  const { submission, latest } = toCompanyRiskAssessment(template)
+  if (!submission) return { ok: false, reason: 'not-submitted' }
+  if (!comment && submission.submittedById !== by.id) {
+    return { ok: false, reason: 'missing-comment' }
+  }
+
+  const sentBack: RiskAssessmentReturn | null = comment
+    ? { returnedByName: by.name, returnedAt: now.toISOString(), comment }
+    : null
+  const saved = await update(id, companyId, expectedUpdatedAt, {
+    riskAssessmentSubmission: toJsonValue(null),
+    riskAssessmentReturn: toJsonValue(sentBack)
+  })
+  if (!saved.ok) return { ok: false, reason: 'conflict' }
+  return {
+    ok: true,
+    title: latest.title,
+    submittedById: submission.submittedById
   }
 }
 

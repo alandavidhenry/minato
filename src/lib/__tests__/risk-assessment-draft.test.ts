@@ -146,11 +146,45 @@ describe('draftRiskAssessment', () => {
     expect(sent).not.toMatch(/Jo Bloggs|Private Co|Acme/)
   })
 
+  it('leaves references to other assessments out of the examples', async () => {
+    mockFindSimilar.mockResolvedValue([
+      {
+        id: 'RA1',
+        title: 'Loading lorries',
+        content: {
+          processOrActivity: 'Loading',
+          notices: [],
+          hazards: [
+            {
+              ...HAZARD,
+              existingControls:
+                'Use a banksman. See also RA020 – Work at Height.\nWear gloves\nSee RA 023 Manual Handling',
+              furtherActions: 'See RA015'
+            },
+            {
+              ...HAZARD,
+              hazard: 'Forklift trucks',
+              existingControls: 'See RA045 for control measures.'
+            }
+          ]
+        }
+      }
+    ])
+    reply({ title: 'T', hazards: [HAZARD] })
+    await draftRiskAssessment(BRIEF, COMPANY)
+
+    const sent = sentBody().messages[1].content
+    expect(sent).toContain('Existing controls: Use a banksman.\nWear gloves\n')
+    expect(sent).not.toMatch(/RA ?\d|Work at Height|Manual Handling/)
+    // Nothing is left to learn from a hazard that only points elsewhere
+    expect(sent).not.toContain('Forklift trucks')
+  })
+
   it('uses the drafting model when one is set', async () => {
     vi.stubEnv('AI_FOUNDRY_RA_DEPLOYMENT_NAME', 'strong')
     reply({ title: 'T', hazards: [HAZARD] })
     await draftRiskAssessment(BRIEF, COMPANY)
-    expect(mockFetch.mock.calls[0][0]).toContain('/deployments/strong/')
+    expect(sentBody().model).toBe('strong')
     expect(sentBody()).not.toHaveProperty('temperature')
   })
 

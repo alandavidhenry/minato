@@ -22,6 +22,7 @@ import type { CompanyRiskAssessment } from '@/lib/company-risk-assessments'
 import type { ComprehensionQuestion } from '@/types/comprehension-question'
 import type { RiskCompletionIssue } from '@/types/risk-assessment'
 
+import { ApprovalView } from './approval-view'
 import { CompletedView } from './completed-view'
 
 function failed(title: string, description = 'Please try again.') {
@@ -37,8 +38,12 @@ export function RiskAssessmentWorkspace({
   readonly aiDraft: AiDraftDetails | null
   readonly reload: () => Promise<void>
 }) {
-  const { can, user } = useRBAC()
+  const { can, user, isAdmin } = useRBAC()
   const canApprove = can('ra:approve')
+  // Anyone who edits may send it, because someone else decides. Owner admins
+  // are not the company's own people, so they can do neither.
+  const canFinish = ra.needsApproval ? !isAdmin : canApprove
+  const finishLabel = ra.needsApproval ? 'Send for approval' : 'Complete'
   const api = `/api/customer/admin/risk-assessments/${ra.id}`
   const draft = useRiskAssessmentDraft(ra)
 
@@ -83,18 +88,25 @@ export function RiskAssessmentWorkspace({
       return
     }
     try {
-      const { res, body } = await post(`${api}/complete`, {
-        updatedAt,
-        changeReason: changeReason || undefined
-      })
+      const { res, body } = await post(
+        `${api}/${ra.needsApproval ? 'submit' : 'complete'}`,
+        {
+          updatedAt,
+          changeReason: changeReason || undefined
+        }
+      )
       if (res.status === 422) return body.issues
       setCompleting(false)
       if (res.status === 409) return setConflict(true)
-      if (!res.ok) return failed('Could not complete', body.error)
-      toast({ title: 'Risk assessment completed' })
+      if (!res.ok) return failed('Could not finish', body.error)
+      toast({
+        title: ra.needsApproval
+          ? 'Sent for approval'
+          : 'Risk assessment completed'
+      })
       await reload()
     } catch {
-      failed('Could not complete', 'Check your connection and try again.')
+      failed('Could not finish', 'Check your connection and try again.')
     }
   }
 
@@ -114,6 +126,21 @@ export function RiskAssessmentWorkspace({
       await reload()
     } catch {
       failed('Could not discard', 'Check your connection and try again.')
+    }
+  }
+
+  async function decide(path: string, done: string, comment?: string) {
+    try {
+      const { res, body } = await post(`${api}/${path}`, {
+        updatedAt: ra.updatedAt,
+        comment
+      })
+      if (!res.ok) failed('Could not do that', body.error)
+      else toast({ title: done })
+      // Someone else may have decided first: show where it stands now
+      if (res.ok || res.status === 409) await reload()
+    } catch {
+      failed('Could not do that', 'Check your connection and try again.')
     }
   }
 
@@ -166,12 +193,17 @@ export function RiskAssessmentWorkspace({
         backLabel='Risk assessments'
       />
 
-      <p className='flex flex-wrap items-center gap-2 text-sm text-muted-foreground'>
-        <StatusBadge status={status} />
+      <div className='flex flex-wrap items-center gap-2 text-sm text-muted-foreground'>
+        <StatusBadge
+          status={status}
+          awaitingApproval={ra.submission !== null}
+        />
         <span>Version {ra.version}</span>
         {ra.completed?.content.assessment && (
           <span>
             Assessed by {ra.completed.content.assessment.assessedByName}
+            {ra.completed.content.assessment.approvedByName &&
+              `, approved by ${ra.completed.content.assessment.approvedByName}`}
           </span>
         )}
         {ra.reviewDueAt && (
@@ -179,7 +211,7 @@ export function RiskAssessmentWorkspace({
             Review due {new Date(ra.reviewDueAt).toLocaleDateString('en-GB')}
           </span>
         )}
-      </p>
+      </div>
 
       {conflict && (
         <div
@@ -196,21 +228,47 @@ export function RiskAssessmentWorkspace({
         </div>
       )}
 
+      {ra.sentBack && (
+        <div className='space-y-1 rounded-md border border-warning/30 bg-warning/15 p-3 text-sm'>
+          <p className='font-medium'>
+            Sent back by {ra.sentBack.returnedByName}
+          </p>
+          <p className='whitespace-pre-line'>{ra.sentBack.comment}</p>
+        </div>
+      )}
+
       {status === 'changed' && (
         <div className='flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-muted p-3 text-sm'>
           <p>
             Workers still sign version {ra.version} until these changes are
             completed.
           </p>
-          <Button variant='outline' size='sm' onClick={discard}>
-            Discard changes
-          </Button>
+          {!ra.submission && (
+            <Button variant='outline' size='sm' onClick={discard}>
+              Discard changes
+            </Button>
+          )}
         </div>
       )}
 
       {aiDraft && status === 'draft' && <AiDraftNotice aiDraft={aiDraft} />}
 
-      {!editing && ra.completed ? (
+      {ra.submission ? (
+        <ApprovalView
+          text={ra.latest}
+          submission={ra.submission}
+          isOwn={ra.submission.submittedById === user?.id}
+          canApprove={canApprove && !isAdmin}
+          onApprove={() => decide('approve', 'Risk assessment approved')}
+          onSendBack={(comment) =>
+            decide(
+              'send-back',
+              comment ? 'Sent back' : 'You can edit it again',
+              comment
+            )
+          }
+        />
+      ) : !editing && ra.completed ? (
         <CompletedView
           text={ra.completed}
           reviewDueAt={ra.reviewDueAt}
@@ -236,13 +294,13 @@ export function RiskAssessmentWorkspace({
                   Back to read view
                 </Button>
               )}
-              {canApprove && (status !== 'completed' || draft.isDirty) && (
+              {canFinish && (status !== 'completed' || draft.isDirty) && (
                 <Button
                   variant='outline'
                   disabled={draft.saving}
                   onClick={() => setCompleting(true)}
                 >
-                  Complete
+                  {finishLabel}
                 </Button>
               )}
             </>
@@ -273,6 +331,7 @@ export function RiskAssessmentWorkspace({
         content={draft.content}
         assessorName={user?.name ?? 'you'}
         isNewVersion={status !== 'draft'}
+        needsApproval={ra.needsApproval}
         onConfirm={complete}
       />
 

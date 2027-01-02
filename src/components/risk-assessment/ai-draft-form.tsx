@@ -4,9 +4,7 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 
 import { Button } from '@/components/ui/button'
-import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
-import { BRIEF_LIMITS, type DraftBrief } from '@/lib/risk-assessment-brief'
+import type { DraftBrief } from '@/lib/risk-assessment-brief'
 
 import {
   aiBlockedReason,
@@ -14,40 +12,8 @@ import {
   type AiAllowance
 } from './ai-draft-request'
 import { useAiAllowance } from './ai-use-allowance'
+import { BriefFields, EMPTY_BRIEF } from './brief-fields'
 import { useUnsavedWarning } from './use-unsaved-warning'
-
-const EMPTY: DraftBrief = {
-  activity: '',
-  location: '',
-  peopleAtRisk: '',
-  equipment: '',
-  knownHazards: ''
-}
-
-const FIELDS: {
-  key: keyof DraftBrief
-  label: string
-  rows: number
-  placeholder?: string
-}[] = [
-  {
-    key: 'activity',
-    label: 'What is the activity?',
-    rows: 2,
-    placeholder: 'For example: unloading pallets from a lorry with a forklift'
-  },
-  { key: 'location', label: 'Where is it done?', rows: 2 },
-  { key: 'peopleAtRisk', label: 'Who could be harmed?', rows: 2 },
-  { key: 'equipment', label: 'Equipment and substances', rows: 3 },
-  {
-    key: 'knownHazards',
-    label: 'Known hazards, and controls you already have',
-    rows: 5
-  }
-]
-
-// The counter appears once this much of the limit is used
-const COUNTER_FROM = 0.8
 
 export function AiDraftFields({
   brief,
@@ -72,36 +38,7 @@ export function AiDraftFields({
         Do not enter names or health details.
       </p>
 
-      <fieldset disabled={submitting} className='space-y-4'>
-        {FIELDS.map(({ key, label, rows, placeholder }) => {
-          const id = `ai-brief-${key}`
-          const limit = BRIEF_LIMITS[key]
-          const nearLimit = brief[key].length >= limit * COUNTER_FROM
-          return (
-            <div key={key} className='space-y-1.5'>
-              <Label htmlFor={id}>
-                {label}
-                {key === 'activity' && ' (required)'}
-              </Label>
-              <Textarea
-                id={id}
-                rows={rows}
-                maxLength={limit}
-                required={key === 'activity'}
-                placeholder={placeholder}
-                value={brief[key]}
-                aria-describedby={nearLimit ? `${id}-count` : undefined}
-                onChange={(event) => onChange(key, event.target.value)}
-              />
-              {nearLimit && (
-                <p id={`${id}-count`} className='text-xs text-muted-foreground'>
-                  {brief[key].length} of {limit} characters
-                </p>
-              )}
-            </div>
-          )
-        })}
-      </fieldset>
+      <BriefFields brief={brief} disabled={submitting} onChange={onChange} />
 
       {error && (
         <p role='alert' className='text-sm text-destructive'>
@@ -127,7 +64,7 @@ export function AiDraftFields({
 
       <p aria-live='polite' className='text-sm'>
         {submitting &&
-          'Drafting your risk assessment. This can take up to two minutes. Stay on this page.'}
+          'Drafting your risk assessment, then checking it with a second AI. This can take up to four minutes. Stay on this page.'}
       </p>
     </form>
   )
@@ -136,7 +73,7 @@ export function AiDraftFields({
 export function AiDraftForm() {
   const router = useRouter()
   const { allowance, refresh } = useAiAllowance()
-  const [brief, setBrief] = useState(EMPTY)
+  const [brief, setBrief] = useState(EMPTY_BRIEF)
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const mounted = useRef(true)

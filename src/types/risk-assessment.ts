@@ -39,6 +39,27 @@ export interface RiskAssessmentRecord {
   assessedByName: string
   /** ISO date-time of completion */
   assessedAt: string
+  /** The second person, when the company requires one. Never the assessor. */
+  approvedById?: string
+  approvedByName?: string
+  approvedAt?: string
+}
+
+/** Waiting for a second person. Nobody can edit it until they decide. */
+export interface RiskAssessmentSubmission {
+  submittedById: string
+  /** Becomes the assessor's printed name once approved */
+  submittedByName: string
+  submittedAt: string
+  /** Needed for a new version only */
+  changeReason: string | null
+}
+
+/** Why an approver sent it back */
+export interface RiskAssessmentReturn {
+  returnedByName: string
+  returnedAt: string
+  comment: string
 }
 
 export interface RiskAssessmentContent {
